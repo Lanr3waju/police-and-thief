@@ -2,12 +2,14 @@ import './style.css';
 import { inject, track } from '@vercel/analytics';
 import { LagosRunnerGame } from './game.js';
 import { LeaderboardClient } from './leaderboard.js';
+import { CITY_ORDER, getCityConfig } from './cities.js';
 
 // Initialize Vercel Web Analytics (tracks visitors, pageviews, referrals, countries & devices)
 inject();
 
 const el = (id) => document.getElementById(id);
 const lb = new LeaderboardClient();
+let selectedCityId = localStorage.getItem('pat_selected_city') || 'lagos';
 
 let eventBannerTimeout = null;
 let voiceCaptionTimeout = null;
@@ -187,6 +189,24 @@ const ui = {
     el('zone-badge').textContent = zoneName;
   },
 
+  setCityHUD(city) {
+    const hudCity = el('hud-city-label');
+    if (hudCity) hudCity.textContent = city.shortLabel;
+    const chip = el('city-header-chip');
+    if (chip) chip.textContent = `🇳🇬 ${city.name.toUpperCase()} • ${city.stateTag}`;
+    const desc = el('city-active-desc');
+    if (desc) desc.textContent = `${city.cardSubtitle} • ${city.languageTag}`;
+  },
+
+  showStartMenu() {
+    el('hud').classList.add('hidden');
+    el('gameover-screen').classList.add('hidden');
+    el('pause-screen').classList.add('hidden');
+    el('intro-caption').classList.add('hidden');
+    el('intro-cta-box').classList.remove('hidden');
+    el('start-screen').classList.remove('hidden');
+  },
+
   setPoliceWarning(active) {
     el('police-warning').classList.toggle('hidden', !active);
   },
@@ -288,7 +308,11 @@ const ui = {
     el('gameover-screen').classList.remove('hidden');
 
     // Submit run to global Supabase leaderboard & refresh standings!
-    track('run_completed', { distance: Math.floor(distance), naira: Math.floor(naira) });
+    track('run_completed', {
+      city: selectedCityId,
+      distance: Math.floor(distance),
+      naira: Math.floor(naira),
+    });
     if (lb.hasProfile()) {
       const submitRes = await lb.submitRun(distance, naira);
       if (submitRes.ok) {
@@ -306,8 +330,43 @@ const ui = {
 };
 
 const canvas = el('game-canvas');
-const game = new LagosRunnerGame(canvas, ui);
+const game = new LagosRunnerGame(canvas, ui, selectedCityId);
 window.__lagosGame = game;
+
+// Build interactive 5-City Selector (Lagos, Oyo, Abuja, Port Harcourt, Benin/Edo)
+function renderCitySelector() {
+  const grid = el('city-grid');
+  if (!grid) return;
+  grid.innerHTML = CITY_ORDER.map((id) => {
+    const c = getCityConfig(id);
+    const active = id === selectedCityId ? 'active' : '';
+    const shortName = id === 'portharcourt' ? 'PH City' : id === 'oyo' ? 'Oyo' : id === 'benin' ? 'Benin' : c.name.split(' ')[0];
+    return `
+      <button type="button" class="city-card ${active}" data-city="${id}" aria-pressed="${id === selectedCityId}">
+        <span class="city-card-emoji">${c.emoji}</span>
+        <span class="city-card-name">${shortName}</span>
+      </button>
+    `;
+  }).join('');
+
+  grid.querySelectorAll('.city-card').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-city');
+      if (!id) return;
+      selectedCityId = id;
+      localStorage.setItem('pat_selected_city', id);
+      game.unlockAudio();
+      game.sfx.playCoin(3);
+      game.setCity(id);
+      renderCitySelector();
+      track('city_selected', { city: id });
+    });
+  });
+
+  ui.setCityHUD(getCityConfig(selectedCityId));
+}
+
+renderCitySelector();
 
 // Unlock Web Audio + preload Nigerian voiceovers immediately on ANY first user gesture!
 ['pointerdown', 'touchstart', 'keydown'].forEach((evt) => {
@@ -417,15 +476,17 @@ function handlePlayRequest() {
     openUsernameModal('register');
     return;
   }
-  track('run_started');
+  track('run_started', { city: selectedCityId });
   game.startIntro();
 }
 
 el('btn-play').addEventListener('click', handlePlayRequest);
 el('btn-retry').addEventListener('click', () => {
-  track('run_started');
+  track('run_started', { city: selectedCityId });
   game.restartImmediate();
 });
+el('btn-change-city-go').addEventListener('click', () => game.returnToMenu());
+el('btn-change-city-pause').addEventListener('click', () => game.returnToMenu());
 el('btn-pause').addEventListener('click', () => game.togglePause());
 el('btn-resume').addEventListener('click', () => game.togglePause());
 el('btn-restart-pause').addEventListener('click', () => game.restartImmediate());

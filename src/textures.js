@@ -84,16 +84,16 @@ export function createAsphaltTextures() {
 }
 
 /**
- * Iconic Lagos Yellow & Black Painted Concrete Curbs
+ * City-specific Painted Concrete Curbs (Lagos Yellow-Black, Oyo Brown-Cream, Abuja Green-White, PH Blue-White, Benin Red-Gold!)
  */
-export function createCurbTexture() {
+export function createCurbTexture(colors = ['#facc15', '#16181d']) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 64;
   const ctx = canvas.getContext('2d');
 
   for (let i = 0; i < 4; i++) {
-    ctx.fillStyle = i % 2 === 0 ? '#facc15' : '#16181d';
+    ctx.fillStyle = i % 2 === 0 ? colors[0] : colors[1];
     ctx.fillRect(i * 64, 0, 64, 64);
   }
   for (let i = 0; i < 1000; i++) {
@@ -110,23 +110,22 @@ export function createCurbTexture() {
 }
 
 /**
- * Vibrant Lagos Sidewalk Paving Texture (Warm terracotta earth + concrete slabs)
+ * City-specific Sidewalk Earth / Paving Texture (Benin red earth, PH lush green, Abuja crisp paving, Ibadan brown earth!)
  */
-export function createSidewalkTexture() {
+export function createSidewalkTexture(colors = ['#9e8978', '#917b69']) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#9c785c';
+  ctx.fillStyle = colors[0];
   ctx.fillRect(0, 0, 256, 256);
 
-  // Interlocking concrete sidewalk tiles near curb
-  ctx.strokeStyle = 'rgba(40,30,22,0.28)';
+  ctx.strokeStyle = 'rgba(40,30,22,0.22)';
   ctx.lineWidth = 2;
   for (let y = 0; y < 256; y += 32) {
     for (let x = 0; x < 256; x += 32) {
-      ctx.fillStyle = (x / 32 + y / 32) % 2 === 0 ? '#9e8978' : '#917b69';
+      ctx.fillStyle = (x / 32 + y / 32) % 2 === 0 ? colors[0] : colors[1];
       ctx.fillRect(x, y, 32, 32);
       ctx.strokeRect(x, y, 32, 32);
     }
@@ -162,7 +161,7 @@ const SHOP_NAMES = [
 
 const WALL_COLORS = ['#f0d6b0', '#e5b88f', '#c7e0c6', '#f7dc88', '#e0a088', '#d2dde8', '#f5e6ca', '#e8c4a2'];
 
-export function createBuildingFacadeTextures(seed = 0) {
+export function createBuildingFacadeTextures(seed = 0, cityConfig = null) {
   const diffCanvas = document.createElement('canvas');
   diffCanvas.width = 512;
   diffCanvas.height = 512;
@@ -175,19 +174,32 @@ export function createBuildingFacadeTextures(seed = 0) {
   eCtx.fillStyle = '#000000';
   eCtx.fillRect(0, 0, 512, 512);
 
-  const wall = WALL_COLORS[seed % WALL_COLORS.length];
+  const wallPalette = cityConfig?.wallColors || WALL_COLORS;
+  const shopList = cityConfig?.shops || SHOP_NAMES;
+  const isModernGlass = Boolean(cityConfig?.modernGlass);
+
+  const wall = wallPalette[seed % wallPalette.length];
   ctx.fillStyle = wall;
   ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle plaster & weathering
-  for (let i = 0; i < 3600; i++) {
-    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.045)';
-    ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+  // Subtle plaster & weathering (or sleek reflective glass panels for Abuja!)
+  if (isModernGlass) {
+    const gg = ctx.createLinearGradient(0, 0, 512, 360);
+    gg.addColorStop(0, '#1e3a5f');
+    gg.addColorStop(0.5, '#3b82c4');
+    gg.addColorStop(1, '#1e293b');
+    ctx.fillStyle = gg;
+    ctx.fillRect(16, 16, 480, 330);
+  } else {
+    for (let i = 0; i < 3200; i++) {
+      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.045)';
+      ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+    }
   }
 
   // Architectural floor cornices & balcony ledges
   for (let y = 124; y < 380; y += 110) {
-    ctx.fillStyle = 'rgba(0,0,0,0.16)';
+    ctx.fillStyle = isModernGlass ? 'rgba(226,232,240,0.55)' : 'rgba(0,0,0,0.16)';
     ctx.fillRect(0, y, 512, 12);
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
     ctx.fillRect(0, y - 3, 512, 3);
@@ -200,8 +212,7 @@ export function createBuildingFacadeTextures(seed = 0) {
       const wx = 38 + col * 160;
       const isLit = (row + col + seed) % 2 === 0;
 
-      // Deep window frame
-      ctx.fillStyle = '#283548';
+      ctx.fillStyle = isModernGlass ? '#cbd5e1' : '#283548';
       ctx.fillRect(wx - 6, wy - 6, 108, 76);
 
       if (isLit) {
@@ -211,7 +222,6 @@ export function createBuildingFacadeTextures(seed = 0) {
         ctx.fillStyle = g;
         ctx.fillRect(wx, wy, 96, 64);
 
-        // Glow in emissive map!
         eCtx.fillStyle = '#ffcf70';
         eCtx.fillRect(wx + 2, wy + 2, 92, 60);
       } else {
@@ -223,32 +233,30 @@ export function createBuildingFacadeTextures(seed = 0) {
         ctx.fillRect(wx, wy, 96, 64);
       }
 
-      // Window mullions + iron burglar bars (authentic Lagos detail!)
       ctx.fillStyle = '#e2e8f0';
       ctx.fillRect(wx + 46, wy, 4, 64);
       ctx.fillRect(wx, wy + 30, 96, 4);
 
-      // Balcony railing strip
-      ctx.fillStyle = '#1f2937';
-      ctx.fillRect(wx - 10, wy + 54, 116, 4);
-      for (let rx = wx - 8; rx <= wx + 104; rx += 12) {
-        ctx.fillRect(rx, wy + 54, 2, 20);
-      }
-
-      // Outdoor AC compressor unit
-      if ((row * 3 + col + seed) % 3 === 0) {
-        ctx.fillStyle = '#e5e7eb';
-        ctx.fillRect(wx + 104, wy + 20, 34, 24);
-        ctx.fillStyle = '#334155';
-        ctx.beginPath();
-        ctx.arc(wx + 121, wy + 32, 8, 0, Math.PI * 2);
-        ctx.fill();
+      if (!isModernGlass) {
+        ctx.fillStyle = '#1f2937';
+        ctx.fillRect(wx - 10, wy + 54, 116, 4);
+        for (let rx = wx - 8; rx <= wx + 104; rx += 12) {
+          ctx.fillRect(rx, wy + 54, 2, 20);
+        }
+        if ((row * 3 + col + seed) % 3 === 0) {
+          ctx.fillStyle = '#e5e7eb';
+          ctx.fillRect(wx + 104, wy + 20, 34, 24);
+          ctx.fillStyle = '#334155';
+          ctx.beginPath();
+          ctx.arc(wx + 121, wy + 32, 8, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
   }
 
-  // Glowing Neon Ground-Floor Lagos Shop Signboard
-  const shop = SHOP_NAMES[seed % SHOP_NAMES.length];
+  // Glowing Neon Ground-Floor City Shop Signboard
+  const shop = shopList[seed % shopList.length];
   ctx.fillStyle = shop.bg;
   ctx.fillRect(14, 356, 484, 62);
   ctx.strokeStyle = shop.fg;

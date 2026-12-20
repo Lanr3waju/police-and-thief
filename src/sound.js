@@ -27,6 +27,26 @@ const VOICE_MANIFEST = {
   shortcut_lucky: { file: '/audio/shortcut_lucky.mp3', caption: '⚡ SHARP GUY! SWEET SHORTCUT!' },
   shortcut_deadend: { file: '/audio/shortcut_deadend.mp3', caption: '🚫 AH! DEAD END! NO ROAD HERE!' },
   naira_rain: { file: '/audio/naira_rain.mp3', caption: '💸 MONEY DEY FALL! PACK YOUR NAIRA!' },
+  // OYO / IBADAN (Yoruba)
+  oyo_catch_am: { file: '/audio/oyo_catch_am.mp3', caption: "👮‍♂️ E GBA MI O! E MU OLE YEN! CATCH 'AM!" },
+  oyo_amala: { file: '/audio/oyo_amala.mp3', caption: '🥣 E WA RA AMALA GBIGBONA! HOT AMALA & EWEDU!' },
+  oyo_akara: { file: '/audio/oyo_akara.mp3', caption: '🍘 E WA RA AKARA ATI EKO! SWEET AKARA!' },
+  oyo_micra: { file: '/audio/oyo_micra.mp3', caption: '🚗 CHALLENGE! MOKOLA! WOLE SINU MICRA!' },
+  // ABUJA / FCT (Hausa)
+  abuja_catch_am: { file: '/audio/abuja_catch_am.mp3', caption: "👮‍♂️ KAMA SHI! BARAWO! CATCH 'AM!" },
+  abuja_kilishi: { file: '/audio/abuja_kilishi.mp3', caption: '🌶️ SAYI KILISHI! SWEET ABUJA KILISHI & SUYA!' },
+  abuja_fura: { file: '/audio/abuja_fura.mp3', caption: '🥛 FURA DA NONO! COLD ZOBO DEY HERE!' },
+  abuja_taxi: { file: '/audio/abuja_taxi.mp3', caption: '🚖 WUSE! GARKI! MAITAMA! ENTER ABUJA TAXI!' },
+  // PORT HARCOURT (Pitakwa Pidgin)
+  ph_catch_am: { file: '/audio/ph_catch_am.mp3', caption: '👮‍♂️ HOLD DAT BOY! PITAKWA NO DEY CARRY LAST!' },
+  ph_bole: { file: '/audio/ph_bole.mp3', caption: '🔥 BUY ORIGINAL PH BOLE & ROASTED FISH!' },
+  ph_peppersoup: { file: '/audio/ph_peppersoup.mp3', caption: '🍲 HOT CATFISH PEPPERSOUP FOR PITAKWA!' },
+  ph_bus: { file: '/audio/ph_bus.mp3', caption: '🚌 RUMUOKORO! GARRISON! MILE 1! ENTER SHARP!' },
+  // BENIN CITY / EDO STATE
+  benin_catch_am: { file: '/audio/benin_catch_am.mp3', caption: "👮‍♂️ HOLD AM! CATCH THAT THIEF FOR RING ROAD!" },
+  benin_banga: { file: '/audio/benin_banga.mp3', caption: '👑 BUY HOT BANGA & STARCH! SWEET BENIN FOOD!' },
+  benin_yam: { file: '/audio/benin_yam.mp3', caption: '🍠 ROASTED YAM & RED PALM OIL! SWEET EDO FOOD!' },
+  benin_bus: { file: '/audio/benin_bus.mp3', caption: '🚌 RING ROAD! USELU! UGBOWO! ENTER COMRADE BUS!' },
 };
 
 export class SoundFX {

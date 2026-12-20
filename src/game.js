@@ -16,6 +16,7 @@ import {
   createBystander,
   createRoadsideStall,
   createExpresswayGantry,
+  createCityLandmark,
   createOverheadWiresAndBunting,
   createSuyaStand,
   createSuyaPickup,
@@ -38,45 +39,30 @@ import {
   createLagosSkyDome,
   createNairaNoteTexture,
 } from './textures.js';
+import { getCityConfig } from './cities.js';
 
 const LANE_X = [-2.8, 0, 2.8];
-const LAGOS_ZONES = [
-  'IKEJA EXPRESSWAY',
-  'OJUELEGBA UNDERBRIDGE',
-  'YABA MARKET ROAD',
-  'SURULERE STADIUM',
-  'THIRD MAINLAND LINK',
-  'LEKKI PHASE 1',
-  'VICTORIA ISLAND',
-  'BALOGUN MARKET',
-];
 
-const GANTRY_SIGNS = [
-  ['WELCOME TO LAGOS', 'EKO FOR SHOW • KEEP RUNNING'],
-  ['IKEJA → OSHODI → LEKKI', 'LAGOS EXPRESSWAY'],
-  ['OJUELEGBA UNDERBRIDGE', 'WATCH FOR GO-SLOW'],
-  ['BALOGUN MARKET AHEAD', 'BUSY STREET ZONE'],
-];
-
-const STALL_KINDS = ['suya', 'garri', 'bole', 'puffpuff', 'water'];
-
-const RANDOM_EVENTS = [
-  { id: 'GO_SLOW', title: 'LAGOS GO-SLOW!', sub: 'Danfo & Keke traffic jam — weave fast!', type: 'danger', voice: 'danfo_conductor' },
-  { id: 'FRONT_POLICE', title: 'POLICE AMBUSH AHEAD!', sub: 'Black-on-black patrol in front — dodge or jump!', type: 'danger', voice: 'front_police' },
-  { id: 'OKADA_RUSH', title: 'OKADA RUSH!', sub: 'Oncoming bikes speeding down the lanes!', type: 'danger', voice: 'okada_boost' },
-  { id: 'HAWKER_CROSS', title: 'TRAFFIC HAWKERS!', sub: 'Pure water & Gala hawkers crossing the road!', type: 'normal', voice: 'buy_water_gala' },
-  { id: 'NAIRA_RAIN', title: 'NAIRA RAIN!', sub: '₦1,000 notes flying everywhere — grab them!', type: 'good', voice: 'naira_rain' },
-  { id: 'SUYA_FEST', title: 'SUYA NIGHT!', sub: 'Grab spicy Suya for a fiery pepper boost!', type: 'good', voice: 'buy_suya' },
-  { id: 'MARKET_BUSTLE', title: 'BALO-MARKET RUSH!', sub: 'Garri, Bole & busy hawkers everywhere!', type: 'normal', voice: 'buy_garri' },
-  { id: 'LAGOS_RAIN', title: 'LAGOS DOWNPOUR!', sub: 'Heavy rain, thunder & slick wet roads!', type: 'normal', voice: 'rain_alert' },
-  { id: 'NEPA_BLACKOUT', title: 'NEPA TOOK LIGHT!', sub: 'Blackout! Follow headlights & neon signs!', type: 'danger', voice: 'nepa_off' },
-  { id: 'CHECKPOINT', title: 'POLICE CHECKPOINT!', sub: 'Patrol van sirens, barriers & front officers!', type: 'danger', voice: 'front_police' },
-];
+function getCityRandomEvents(city) {
+  return [
+    { id: 'GO_SLOW', title: city.eventLabels.trafficTitle, sub: city.eventLabels.trafficSub, type: 'danger', voice: city.voices.traffic },
+    { id: 'FRONT_POLICE', title: 'POLICE AMBUSH AHEAD!', sub: 'Black-on-black patrol in front — dodge or jump!', type: 'danger', voice: 'front_police' },
+    { id: 'OKADA_RUSH', title: 'OKADA RUSH!', sub: 'Oncoming bikes speeding down the lanes!', type: 'danger', voice: 'okada_boost' },
+    { id: 'HAWKER_CROSS', title: 'TRAFFIC HAWKERS!', sub: 'Pure water & Gala hawkers crossing the road!', type: 'normal', voice: 'buy_water_gala' },
+    { id: 'NAIRA_RAIN', title: 'NAIRA RAIN!', sub: '₦1,000 notes flying everywhere — grab them!', type: 'good', voice: 'naira_rain' },
+    { id: 'SUYA_FEST', title: city.eventLabels.foodTitle, sub: city.eventLabels.foodSub, type: 'good', voice: city.voices.foodEvent },
+    { id: 'MARKET_BUSTLE', title: city.eventLabels.marketTitle, sub: city.eventLabels.marketSub, type: 'normal', voice: city.voices.marketEvent },
+    { id: 'LAGOS_RAIN', title: `${city.shortLabel} DOWNPOUR!`, sub: 'Heavy rain, thunder & slick wet roads!', type: 'normal', voice: 'rain_alert' },
+    { id: 'NEPA_BLACKOUT', title: 'NEPA TOOK LIGHT!', sub: 'Blackout! Follow headlights & neon signs!', type: 'danger', voice: 'nepa_off' },
+    { id: 'CHECKPOINT', title: 'POLICE CHECKPOINT!', sub: 'Patrol van sirens, barriers & front officers!', type: 'danger', voice: 'front_police' },
+  ];
+}
 
 export class LagosRunnerGame {
-  constructor(canvas, ui) {
+  constructor(canvas, ui, initialCityId = 'lagos') {
     this.canvas = canvas;
     this.ui = ui;
+    this.city = getCityConfig(initialCityId);
     this.sfx = new SoundFX((caption, priority) => {
       if (this.ui.showVoiceCaption) this.ui.showVoiceCaption(caption, priority);
     });
@@ -149,6 +135,9 @@ export class LagosRunnerGame {
     this.gantries = [];
     this.bystanders = [];
     this.stalls = [];
+    this.landmarkMesh = null;
+    this.curbMeshes = [];
+    this.sidewalkMeshes = [];
     this.spawnTimer = 0.75;
 
     this.nairaParticleMat = new THREE.MeshBasicMaterial({
@@ -271,7 +260,7 @@ export class LagosRunnerGame {
   }
 
   _initWorld() {
-    // High-detail PBR Lagos Asphalt Road (turns glossy & reflective in the rain!)
+    // High-detail PBR Asphalt Road (turns glossy & reflective in the rain!)
     const { map, bumpMap } = createAsphaltTextures();
     this.roadTexture = map;
     this.roadBump = bumpMap;
@@ -288,59 +277,127 @@ export class LagosRunnerGame {
     road.receiveShadow = true;
     this.scene.add(road);
 
-    // Yellow & Black Lagos Concrete Curbs + Interlocking Paved Sidewalks
-    this.curbTexture = createCurbTexture();
-    const curbMat = new THREE.MeshStandardMaterial({ map: this.curbTexture, roughness: 0.82 });
-    this.sidewalkTexture = createSidewalkTexture();
-    const sidewalkMat = new THREE.MeshStandardMaterial({
+    // City-Specific Curbs & Sidewalks (updated dynamically when switching cities!)
+    this.curbTexture = createCurbTexture(this.city.curbColors);
+    this.curbMat = new THREE.MeshStandardMaterial({ map: this.curbTexture, roughness: 0.82 });
+    this.sidewalkTexture = createSidewalkTexture(this.city.sidewalkColors);
+    this.sidewalkMat = new THREE.MeshStandardMaterial({
       map: this.sidewalkTexture,
       roughness: 0.9,
     });
 
     [-5.5, 5.5].forEach((x) => {
-      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.28, 240), curbMat);
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.28, 240), this.curbMat);
       curb.position.set(x, 0.14, -90);
       curb.receiveShadow = true;
       this.scene.add(curb);
+      this.curbMeshes.push(curb);
     });
 
     [-18, 18].forEach((x) => {
-      const ground = new THREE.Mesh(new THREE.PlaneGeometry(24, 240), sidewalkMat);
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(24, 240), this.sidewalkMat);
       ground.rotation.x = -Math.PI / 2;
       ground.position.set(x, -0.02, -90);
       ground.receiveShadow = true;
       this.scene.add(ground);
+      this.sidewalkMeshes.push(ground);
     });
 
-    // PACKED, LIVELY Lagos Roadside Blocks (Buildings + Food Stalls + Crowds + Overhead Wires!)
+    this._buildCityEnvironment();
+  }
+
+  _buildCityEnvironment() {
+    // Clear existing city scenery, gantries & landmark
+    this.scenery.forEach((s) => this.scene.remove(s));
+    this.scenery = [];
+    this.gantries.forEach((g) => this.scene.remove(g));
+    this.gantries = [];
+    this.bystanders = [];
+    this.stalls = [];
+    if (this.landmarkMesh) {
+      this.scene.remove(this.landmarkMesh);
+      this.landmarkMesh = null;
+    }
+
+    // Apply city sky dome palette & horizon fog
+    this.sunnyFog = new THREE.Color(this.city.fogColor);
+    this.scene.fog.color.copy(this.sunnyFog);
+    const skyU = this.skyDome.userData.uniforms;
+    skyU.uTopColor.value.setHex(this.city.skyTop);
+    skyU.uHorizonColor.value.setHex(this.city.skyHorizon);
+
+    // Apply city curb & sidewalk textures
+    this.curbTexture = createCurbTexture(this.city.curbColors);
+    this.curbMat.map = this.curbTexture;
+    this.curbMat.needsUpdate = true;
+
+    this.sidewalkTexture = createSidewalkTexture(this.city.sidewalkColors);
+    this.sidewalkMat.map = this.sidewalkTexture;
+    this.sidewalkMat.needsUpdate = true;
+
+    // Build city buildings, regional food stalls, crowds & NEPA wires
     for (let i = 0; i < 16; i++) {
       this._spawnSceneryRow(12 - i * 10.5, i);
     }
 
-    // Giant Overhead Lagos Expressway Gantries (run under them!)
+    // Build city-specific Overhead Expressway Gantries
     for (let i = 0; i < 3; i++) {
-      const [title, sub] = GANTRY_SIGNS[i % GANTRY_SIGNS.length];
-      const gantry = createExpresswayGantry(title, sub);
+      const [title, sub] = this.city.gantries[i % this.city.gantries.length];
+      const gantry = createExpresswayGantry(title, sub, this.city.gantryBg);
       gantry.position.z = -28 - i * 56;
       this.scene.add(gantry);
       this.gantries.push(gantry);
     }
+
+    // Add iconic 3D City Skyline Landmark (Zuma Rock, Cocoa House, National Theatre, PH Refinery, Benin Bronze!)
+    this.landmarkMesh = createCityLandmark(this.city.landmark);
+    this.scene.add(this.landmarkMesh);
+
+    this.ui.setZone(this.city.zones[0]);
+    if (this.ui.setCityHUD) this.ui.setCityHUD(this.city);
+  }
+
+  /**
+   * Live-switch active Nigerian city! Rebuilds skyline, buildings, curbs, vehicles, stalls & voiceovers!
+   */
+  setCity(cityId) {
+    this.city = getCityConfig(cityId);
+    this._buildCityEnvironment();
+    // Preview city feel cleanly if returning to start menu
+    if (this.state === 'GAMEOVER') {
+      this.returnToMenu();
+    }
+  }
+
+  returnToMenu() {
+    this._resetRunState();
+    this.state = 'IDLE';
+    this.sfx.setCityAmbience(false);
+    this.sfx.setRain(false);
+    this.sfx.setVehicleEngine(null);
+    this.thief.root.rotation.y = 0;
+    this.thief.laptop.position.set(0, 1.25, 0.44);
+    this.thief.laptop.rotation.set(0, 0, 0);
+    this.thief.laptop.scale.setScalar(1);
+    this.police.root.visible = false;
+    this.camera.position.set(1.45, 2.0, 3.15);
+    this.camera.lookAt(0, 1.38, 0);
+    if (this.ui.showStartMenu) this.ui.showStartMenu();
   }
 
   _spawnSceneryRow(z, index) {
     const rowGroup = new THREE.Group();
     rowGroup.position.z = z;
+    const stallKinds = this.city.stalls;
 
     [-1, 1].forEach((side) => {
-      // Multi-story Lagos Building with glowing neon signboard
-      const b = createLagosBuilding();
+      const b = createLagosBuilding(this.city);
       b.position.set(side * (10.8 + Math.random() * 1.1), 0, 0);
       b.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
       rowGroup.add(b);
 
-      // Lively Sidewalk Market Stall (Suya, Garri, Bole, Puff-Puff, Pure Water) on ~65% of blocks!
       if ((index + (side > 0 ? 1 : 0)) % 2 === 0) {
-        const kind = STALL_KINDS[(index * 3 + (side > 0 ? 2 : 0)) % STALL_KINDS.length];
+        const kind = stallKinds[(index * 3 + (side > 0 ? 2 : 0)) % stallKinds.length];
         const stall = createRoadsideStall(kind);
         stall.position.set(side * 7.2, 0, (Math.random() - 0.5) * 2.5);
         stall.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -354,7 +411,6 @@ export class LagosRunnerGame {
         });
         if (stall.userData.vendor) this.bystanders.push(stall.userData.vendor);
       } else {
-        // Animated Lagos Bystanders cheering / reacting on sidewalk!
         const person = createBystander();
         person.position.set(side * 6.5, 0, (Math.random() - 0.5) * 3.5);
         person.rotation.y = side < 0 ? Math.PI * 0.45 : -Math.PI * 0.45;
@@ -362,7 +418,6 @@ export class LagosRunnerGame {
         this.bystanders.push(person);
       }
 
-      // Alternating Palm Trees & NEPA Electric Poles
       if (index % 2 === 0) {
         const pole = createElectricPole();
         pole.position.set(side * 6.05, 0, 3.6);
@@ -374,7 +429,6 @@ export class LagosRunnerGame {
       }
     });
 
-    // Overhead sagging NEPA cables + festive Lagos market flags across the street!
     if (index % 2 === 0) {
       const overhead = createOverheadWiresAndBunting(index % 4 === 0);
       overhead.position.z = 3.6;
@@ -448,7 +502,7 @@ export class LagosRunnerGame {
     this.ui.enterGameplayUI();
     this.sfx.setCityAmbience(true);
     this.sfx.playPoliceWhistle(0.45);
-    this.sfx.playVoice('catch_am_intro', true);
+    this.sfx.playVoice(this.city.voices.introCatch, true);
   }
 
   togglePause() {
@@ -596,7 +650,7 @@ export class LagosRunnerGame {
     this.thief.bodyPivot.position.set(0, 0, 0);
 
     this.ui.hideShortcutPrompt();
-    this.ui.setZone(LAGOS_ZONES[0]);
+    this.ui.setZone(this.city.zones[0]);
     this.ui.setVignette('');
     this.ui.setPoliceWarning(false);
     this.ui.setSpeedLines(false);
@@ -775,10 +829,10 @@ export class LagosRunnerGame {
 
     switch (kind) {
       case 'danfo':
-        mesh = createDanfo();
-        height = 2.5;
-        halfZ = 2.4;
-        halfX = 1.02;
+        mesh = createDanfo(this.city);
+        height = this.city.vehicle.primaryKind === 'micra' ? 1.85 : 2.5;
+        halfZ = this.city.vehicle.primaryKind === 'micra' ? 1.85 : 2.4;
+        halfX = this.city.vehicle.primaryKind === 'micra' ? 0.9 : 1.02;
         heavy = true;
         break;
       case 'patrol_van':
@@ -789,7 +843,7 @@ export class LagosRunnerGame {
         heavy = true;
         break;
       case 'keke':
-        mesh = createKeke();
+        mesh = createKeke(this.city);
         height = 1.9;
         halfZ = 1.25;
         halfX = 0.85;
@@ -972,12 +1026,12 @@ export class LagosRunnerGame {
       this.perkTimer = 4.5;
       this.naira += 300;
       this.policeDist = Math.min(14, this.policeDist + 3.5);
-      this.ui.showPerk('SPICY LAGOS SUYA', 'PEPPER BOOST');
+      this.ui.showPerk(this.city.foodPerk.name, this.city.foodPerk.tag);
       this.ui.setVignette('suya');
       this.ui.setSpeedLines(true);
-      this.ui.showToast('🔥 EAT SUYA! +₦300 BOOST!', 'orange');
+      this.ui.showToast(this.city.foodPerk.toast, 'orange');
       this.sfx.playSuyaEat();
-      this.sfx.playVoice('buy_suya', false);
+      this.sfx.playVoice(this.city.foodPerk.voice, false);
     }
   }
 
@@ -1022,7 +1076,8 @@ export class LagosRunnerGame {
   }
 
   _triggerRandomEvent() {
-    const ev = RANDOM_EVENTS[Math.floor(Math.random() * RANDOM_EVENTS.length)];
+    const events = getCityRandomEvents(this.city);
+    const ev = events[Math.floor(Math.random() * events.length)];
     this.activeEvent = ev.id;
     this.activeEventTimer = ev.id === 'LAGOS_RAIN' || ev.id === 'NEPA_BLACKOUT' ? 12.5 : 8.5;
 
@@ -1081,10 +1136,10 @@ export class LagosRunnerGame {
     }
 
     if (obs.heavy || this.policeDist <= 2.35) {
-      let reason = 'Caught by the Lagos Patrol!';
+      let reason = `Caught by the ${this.city.name} Patrol!`;
       if (obs.kind === 'front_police') reason = 'Ambushed by a policeman in front!';
-      else if (obs.kind === 'patrol_van') reason = 'Blocked by the Lagos Police Patrol Van!';
-      else if (obs.kind === 'danfo') reason = 'Smashed straight into a yellow Danfo!';
+      else if (obs.kind === 'patrol_van') reason = `Blocked by the ${this.city.name} Police Patrol Van!`;
+      else if (obs.kind === 'danfo') reason = this.city.vehicle.crashReason;
       else if (obs.kind === 'keke') reason = 'Crashed into a Keke Napep!';
       else if (obs.kind === 'oncoming_okada') reason = 'Clipped by an oncoming Okada bike!';
       else if (obs.kind === 'hawker' || obs.kind === 'crossing_hawker')
@@ -1114,7 +1169,7 @@ export class LagosRunnerGame {
     } else if (obs.kind === 'suya_stand') {
       this.ui.showToast('🔥 HIT SUYA STAND! WATCH OUT!', 'red');
     } else {
-      this.sfx.playVoice('catch_am_chase', true);
+      this.sfx.playVoice(this.city.voices.chaseCatch, true);
       this.ui.showToast('⚠️ STUMBLED! POLICE RIGHT BEHIND!', 'red');
     }
   }
@@ -1189,7 +1244,7 @@ export class LagosRunnerGame {
       this.police.root.position.set(-4.2, 0, 1.6);
       this.police.root.rotation.y = Math.PI / 2;
       this.sfx.playPoliceWhistle(0.55);
-      this.sfx.playVoice('catch_am_intro', true);
+      this.sfx.playVoice(this.city.voices.introCatch, true);
       this.ui.showIntroCaption("🚨 CATCH 'AM! CATCH 'AM! CATCH 'AM!");
     }
 
@@ -1240,10 +1295,10 @@ export class LagosRunnerGame {
       this.ui.setHeat(this.heatLevel);
     }
 
-    const zIdx = Math.floor(this.distance / 220) % LAGOS_ZONES.length;
+    const zIdx = Math.floor(this.distance / 220) % this.city.zones.length;
     if (zIdx !== this.zoneIndex) {
       this.zoneIndex = zIdx;
-      this.ui.setZone(LAGOS_ZONES[zIdx]);
+      this.ui.setZone(this.city.zones[zIdx]);
     }
 
     if (this.activePerk) {
@@ -1342,10 +1397,10 @@ export class LagosRunnerGame {
       this.ui.setVignette(isDanger ? 'danger' : '');
     }
 
-    // Periodic chasing policeman shouting "Catch 'am!"
+    // Periodic chasing policeman shouting in local city language!
     this.policeShoutTimer -= dt;
     if (this.policeShoutTimer <= 0 && !this.activePerk) {
-      this.sfx.playVoice('catch_am_chase', false);
+      this.sfx.playVoice(this.city.voices.chaseCatch, false);
       this.policeShoutTimer = 11 + Math.random() * 8;
     }
 
@@ -1390,8 +1445,17 @@ export class LagosRunnerGame {
           this.sfx.playVoice(st.voiceKey, false);
         }
       }
-      // Rising glowing smoke / embers from roadside Suya & Bole stalls!
-      if ((st.kind === 'suya' || st.kind === 'bole') && worldZ > -45 && worldZ < 6 && Math.random() < 0.09) {
+      // Rising glowing smoke / embers from roadside grills & steaming pots!
+      if (
+        (st.kind === 'suya' ||
+          st.kind === 'bole' ||
+          st.kind === 'amala' ||
+          st.kind === 'roasted_yam' ||
+          st.kind === 'peppersoup') &&
+        worldZ > -45 &&
+        worldZ < 6 &&
+        Math.random() < 0.09
+      ) {
         const wp = new THREE.Vector3();
         st.mesh.getWorldPosition(wp);
         this._spawnDustPuff(new THREE.Vector3(wp.x, 1.45, wp.z), 0xe2e8f0);

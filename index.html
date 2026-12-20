@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#0d1b12" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>POLICE AND THIEF — Lagos Run</title>
+    <title>POLICE AND THIEF — Nigeria Run</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -30,7 +30,7 @@
         <div class="hud-top">
           <div class="hud-left">
             <div class="stat-pill distance-pill">
-              <span class="stat-label">LAGOS</span>
+              <span id="hud-city-label" class="stat-label">LAGOS</span>
               <span id="hud-distance" class="stat-value">0m</span>
             </div>
             <div class="stat-pill naira-pill">
@@ -107,16 +107,27 @@
             <button id="btn-open-lb" class="lb-chip-btn">🏆 LEADERBOARD</button>
           </div>
 
-          <div class="lagos-chip">🇳🇬 LAGOS EDITION • 3D RUNNER</div>
+          <div id="city-header-chip" class="lagos-chip">🇳🇬 LAGOS • EKO FOR SHOW</div>
           <h1 class="game-title">
             <span class="title-police">POLICE</span>
             <span class="title-amp">&amp;</span>
             <span class="title-thief">THIEF</span>
           </h1>
-          <p class="game-subtitle">Click the laptop. Grab the cash. Outrun the boys in black.</p>
+          <p id="city-header-sub" class="game-subtitle">
+            Click the laptop. Grab the cash. Outrun the boys in black.
+          </p>
         </div>
 
         <div class="intro-prompt-box" id="intro-cta-box">
+          <!-- 5-City Nigerian Destination Selector -->
+          <div class="city-selector-wrap">
+            <div class="city-selector-label">SELECT NIGERIAN CITY</div>
+            <div id="city-grid" class="city-grid" role="radiogroup" aria-label="Select Nigerian City"></div>
+            <div id="city-active-desc" class="city-active-desc">
+              Yellow Danfo • Suya • Lagos Pidgin
+            </div>
+          </div>
+
           <button id="btn-play" class="cta-btn">
             <span class="cta-icon">💻</span>
             <span class="cta-text">CLICK LAPTOP TO START</span>
@@ -216,6 +227,7 @@
           <div class="modal-actions">
             <button id="btn-resume" class="cta-btn">RESUME RUN</button>
             <button id="btn-restart-pause" class="secondary-btn">RESTART</button>
+            <button id="btn-change-city-pause" class="secondary-btn">🗺️ CHANGE CITY</button>
           </div>
         </div>
       </div>
@@ -278,6 +290,7 @@
 
           <div class="modal-actions">
             <button id="btn-retry" class="cta-btn">RUN AGAIN</button>
+            <button id="btn-change-city-go" class="secondary-btn">🗺️ CHANGE CITY</button>
           </div>
         </div>
       </div>

@@ -184,21 +184,33 @@ const MATS = {
   }),
 };
 
-// Pre-build 10 rich Lagos building facade materials (with glowing neon signs!)
-const BUILDING_FACADES = Array.from({ length: 10 }, (_, i) => {
-  const { map, emissiveMap } = createBuildingFacadeTextures(i);
-  return new THREE.MeshStandardMaterial({
-    map,
-    emissive: 0xffffff,
-    emissiveMap,
-    emissiveIntensity: 0.45,
-    roughness: 0.82,
-    metalness: 0.05,
+// Cache city-specific building facade materials (created lazily per city for instant switching!)
+const CITY_BUILDING_CACHE = new Map();
+const ALL_BUILDING_MATS = [];
+
+function getCityBuildingMaterials(cityConfig) {
+  const key = cityConfig?.id || 'lagos';
+  if (CITY_BUILDING_CACHE.has(key)) return CITY_BUILDING_CACHE.get(key);
+  const count = 6;
+  const mats = Array.from({ length: count }, (_, i) => {
+    const { map, emissiveMap } = createBuildingFacadeTextures(i, cityConfig);
+    const m = new THREE.MeshStandardMaterial({
+      map,
+      emissive: 0xffffff,
+      emissiveMap,
+      emissiveIntensity: 0.25,
+      roughness: cityConfig?.modernGlass ? 0.25 : 0.82,
+      metalness: cityConfig?.modernGlass ? 0.55 : 0.05,
+    });
+    ALL_BUILDING_MATS.push(m);
+    return m;
   });
-});
+  CITY_BUILDING_CACHE.set(key, mats);
+  return mats;
+}
 
 export function setBuildingEmissiveIntensity(intensity) {
-  BUILDING_FACADES.forEach((m) => {
+  ALL_BUILDING_MATS.forEach((m) => {
     m.emissiveIntensity = intensity;
   });
 }
@@ -1024,10 +1036,126 @@ export function createOkada(withRider = false) {
 }
 
 /**
- * SCULPTED Iconic Lagos Yellow Danfo Bus (with flashing hazard lights & OSHODI-IKEJA sign!)
+ * SCULPTED Iconic Ibadan Brown & Cream Nissan Micra Taxi (Oyo State!)
  */
-export function createDanfo() {
+export function createMicra(cityConfig) {
   const g = new THREE.Group();
+  const bodyColor = cityConfig?.vehicle?.bodyColor ?? 0x6b2714;
+  const stripeColor = cityConfig?.vehicle?.stripeColor ?? 0xfef3c7;
+  const routeSign = cityConfig?.vehicle?.routeSign || 'CHALLENGE • MOKOLA';
+
+  const bodyMat = new THREE.MeshPhysicalMaterial({
+    color: bodyColor,
+    roughness: 0.24,
+    metalness: 0.25,
+    clearcoat: 0.85,
+  });
+  const creamMat = new THREE.MeshPhysicalMaterial({
+    color: stripeColor,
+    roughness: 0.28,
+    metalness: 0.12,
+    clearcoat: 0.65,
+  });
+
+  // Compact curved rounded Nissan Micra hatchback silhouette (faces +Z toward player!)
+  const body = createCarSilhouette(
+    [
+      [-1.78, 0.34],
+      [-1.75, 1.05], // rounded hatchback back
+      [-1.12, 1.48], // cute curved Micra roof!
+      [0.45, 1.5],
+      [1.02, 0.96], // sloped compact hood
+      [1.72, 0.82],
+      [1.76, 0.34],
+    ],
+    1.56,
+    bodyMat
+  );
+  body.position.y = 0.92;
+  g.add(body);
+
+  // Iconic Oyo cream/white side stripe & upper taxi roof cap!
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.15, 3.56), creamMat);
+  stripe.position.y = 0.78;
+  g.add(stripe);
+
+  const roofCap = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.14, 1.65), creamMat);
+  roofCap.position.set(0, 1.64, -0.32);
+  g.add(roofCap);
+
+  // Windshield + Side Windows
+  const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.56, 0.1), MATS.glassDark);
+  frontGlass.position.set(0, 1.32, 0.78);
+  frontGlass.rotation.x = -0.52;
+  g.add(frontGlass);
+
+  const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.44, 1.8), MATS.glassDark);
+  sideGlass.position.set(0, 1.32, -0.25);
+  g.add(sideGlass);
+
+  // Illuminated Roof Taxi Sign ("CHALLENGE • MOKOLA")
+  const signTex = makeSignTexture(routeSign, '#6b2714', '#fef08a');
+  const roofSign = new THREE.Mesh(
+    new THREE.BoxGeometry(1.05, 0.26, 0.22),
+    new THREE.MeshStandardMaterial({ map: signTex, emissive: 0x451a03, emissiveIntensity: 0.45 })
+  );
+  roofSign.position.set(0, 1.84, -0.15);
+  g.add(roofSign);
+
+  // Cute round Micra headlights + hazards
+  const hazards = [];
+  [-0.58, 0.58].forEach((x) => {
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), MATS.headlight);
+    hl.position.set(x, 0.78, 1.84);
+    g.add(hl);
+
+    const hz = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.08), MATS.hazardOrange);
+    hz.position.set(x * 1.2, 0.92, 1.82);
+    g.add(hz);
+    hazards.push(hz);
+  });
+  g.userData.hazards = hazards;
+
+  [
+    [-0.9, 0.34, -1.1],
+    [0.9, 0.34, -1.1],
+    [-0.9, 0.34, 1.1],
+    [0.9, 0.34, 1.1],
+  ].forEach(([x, y, z]) => {
+    const w = createWheel(0.34, 0.2);
+    w.position.set(x, y, z);
+    g.add(w);
+  });
+
+  return enableShadows(g);
+}
+
+/**
+ * SCULPTED City-Specific Transit Bus / Painted Taxi (Danfo, Abuja Green-White, PH Sky-Blue, Benin Red Comrade!)
+ */
+export function createDanfo(cityConfig = null) {
+  if (cityConfig?.vehicle?.primaryKind === 'micra') {
+    return createMicra(cityConfig);
+  }
+
+  const g = new THREE.Group();
+  const bodyColor = cityConfig?.vehicle?.bodyColor ?? 0xf6b900;
+  const stripeColor = cityConfig?.vehicle?.stripeColor ?? 0x111215;
+  const routeSign = cityConfig?.vehicle?.routeSign || 'OSHODI • IKEJA';
+
+  const bodyMat =
+    bodyColor === 0xf6b900
+      ? MATS.danfoYellow
+      : new THREE.MeshPhysicalMaterial({
+          color: bodyColor,
+          roughness: 0.22,
+          metalness: 0.22,
+          clearcoat: 0.85,
+        });
+  const stripeMat =
+    stripeColor === 0x111215
+      ? MATS.danfoStripe
+      : new THREE.MeshStandardMaterial({ color: stripeColor, roughness: 0.42 });
 
   const body = createCarSilhouette(
     [
@@ -1040,13 +1168,13 @@ export function createDanfo() {
       [2.35, 0.42],
     ],
     1.95,
-    MATS.danfoYellow
+    bodyMat
   );
   body.position.y = 1.44;
   g.add(body);
 
   [0.88, 1.18].forEach((y) => {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.12, 4.92), MATS.danfoStripe);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.14, 4.92), stripeMat);
     stripe.position.y = y;
     g.add(stripe);
   });
@@ -1056,9 +1184,9 @@ export function createDanfo() {
   frontGlass.rotation.x = -0.32;
   g.add(frontGlass);
 
-  const destTex = makeSignTexture('OSHODI • IKEJA', '#111111', '#ffd13b');
+  const destTex = makeSignTexture(routeSign, '#111111', '#ffd13b');
   const destSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.45, 0.25),
+    new THREE.PlaneGeometry(1.5, 0.26),
     new THREE.MeshBasicMaterial({ map: destTex })
   );
   destSign.position.set(0, 2.24, 2.38);
@@ -1166,10 +1294,15 @@ export function createPolicePatrolVan() {
 }
 
 /**
- * SCULPTED Yellow Keke Napep Tricycle
+ * SCULPTED City-Colored Keke Napep Tricycle
  */
-export function createKeke() {
+export function createKeke(cityConfig = null) {
   const g = new THREE.Group();
+  const bodyColor = cityConfig?.vehicle?.kekeColor ?? 0xf6b900;
+  const bodyMat =
+    bodyColor === 0xf6b900
+      ? MATS.danfoYellow
+      : new THREE.MeshPhysicalMaterial({ color: bodyColor, roughness: 0.26, clearcoat: 0.75 });
 
   const lower = createCarSilhouette(
     [
@@ -1180,7 +1313,7 @@ export function createKeke() {
       [1.15, 0.34],
     ],
     1.35,
-    MATS.danfoYellow
+    bodyMat
   );
   lower.position.y = 0.76;
   g.add(lower);
@@ -1326,6 +1459,13 @@ export function createRoadsideStall(kind) {
     bole: 0xd97706,
     puffpuff: 0x9333ea,
     water: 0x0284c7,
+    amala: 0x7c2d12,
+    akara: 0xea580c,
+    kilishi: 0xb91c1c,
+    fura: 0x15803d,
+    peppersoup: 0x991b1b,
+    banga: 0xc2410c,
+    roasted_yam: 0xb45309,
   };
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.75, 8), MATS.chrome);
   pole.position.set(0, 1.4, -0.2);
@@ -1338,7 +1478,7 @@ export function createRoadsideStall(kind) {
   umbrella.position.set(0, 2.82, -0.2);
   g.add(umbrella);
 
-  // Stall Signboard & Authentic Nigerian Goods on the table!
+  // Stall Signboard & Authentic Nigerian Regional Goods!
   let signTitle = 'HOT SUYA';
   let voiceKey = 'buy_suya';
 
@@ -1353,6 +1493,86 @@ export function createRoadsideStall(kind) {
       m.rotation.x = Math.PI / 2;
       m.position.set(i * 0.28, 1.18, 0);
       g.add(m);
+    }
+  } else if (kind === 'amala') {
+    signTitle = 'AMALA & EWEDU';
+    voiceKey = 'oyo_amala';
+    [-0.5, 0.5].forEach((x, idx) => {
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.32, 0.42, 14), MATS.black);
+      pot.position.set(x, 1.18, 0);
+      g.add(pot);
+      const food = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 12, 10),
+        new THREE.MeshStandardMaterial({ color: idx === 0 ? 0x451a03 : 0x15803d, roughness: 0.4 })
+      );
+      food.scale.set(1, 0.5, 1);
+      food.position.set(x, 1.38, 0);
+      g.add(food);
+    });
+  } else if (kind === 'akara') {
+    signTitle = 'HOT AKARA & EKO';
+    voiceKey = 'oyo_akara';
+    for (let i = 0; i < 8; i++) {
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 10), MATS.plantain);
+      ball.position.set(((i % 4) - 1.5) * 0.34, 1.1, (Math.floor(i / 4) - 0.5) * 0.3);
+      g.add(ball);
+    }
+  } else if (kind === 'kilishi') {
+    signTitle = 'ABUJA KILISHI 🌶️';
+    voiceKey = 'abuja_kilishi';
+    const tray = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.62, 0.08, 16), MATS.wood);
+    tray.position.y = 1.04;
+    g.add(tray);
+    for (let i = -2; i <= 2; i++) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.82), MATS.suyaSpice);
+      strip.position.set(i * 0.25, 1.12, 0);
+      g.add(strip);
+    }
+  } else if (kind === 'fura') {
+    signTitle = 'FURA DA NONO';
+    voiceKey = 'abuja_fura';
+    [-0.52, 0, 0.52].forEach((x, idx) => {
+      const calabash = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 12, 10),
+        idx === 1 ? MATS.white : MATS.wood
+      );
+      calabash.position.set(x, 1.18, 0);
+      g.add(calabash);
+    });
+  } else if (kind === 'peppersoup') {
+    signTitle = 'PH PEPPERSOUP 🍲';
+    voiceKey = 'ph_peppersoup';
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.44, 0.5, 16), MATS.silver);
+    pot.position.y = 1.22;
+    g.add(pot);
+    const broth = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.06, 16), MATS.ember);
+    broth.position.y = 1.46;
+    g.add(broth);
+  } else if (kind === 'banga') {
+    signTitle = 'BANGA & STARCH';
+    voiceKey = 'benin_banga';
+    [-0.48, 0.48].forEach((x, idx) => {
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.34, 0.4, 14), MATS.rustMetal);
+      pot.position.set(x, 1.18, 0);
+      g.add(pot);
+      const top = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.36, 0.36, 0.08, 14),
+        idx === 0 ? MATS.suyaSpice : MATS.garriYellow
+      );
+      top.position.set(x, 1.38, 0);
+      g.add(top);
+    });
+  } else if (kind === 'roasted_yam') {
+    signTitle = 'ROASTED YAM & OIL';
+    voiceKey = 'benin_yam';
+    const embers = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 0.7), MATS.ember);
+    embers.position.y = 1.04;
+    g.add(embers);
+    for (let i = -2; i <= 2; i++) {
+      const yam = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.32, 6, 8), MATS.wood);
+      yam.rotation.z = 0.5;
+      yam.position.set(i * 0.28, 1.18, 0);
+      g.add(yam);
     }
   } else if (kind === 'garri') {
     signTitle = 'IJEBU GARRI';
@@ -1369,8 +1589,8 @@ export function createRoadsideStall(kind) {
       g.add(mound);
     });
   } else if (kind === 'bole') {
-    signTitle = 'BOLE & FISH';
-    voiceKey = 'buy_bole';
+    signTitle = 'PH BOLE & FISH';
+    voiceKey = 'ph_bole';
     const embers = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 0.7), MATS.ember);
     embers.position.y = 1.04;
     g.add(embers);
@@ -1421,9 +1641,9 @@ export function createRoadsideStall(kind) {
 }
 
 /**
- * Giant Overhead Lagos Expressway Gantry / Pedestrian Bridge spanning all 3 lanes!
+ * Giant Overhead City Expressway Gantry spanning all 3 lanes!
  */
-export function createExpresswayGantry(text, subtext = 'EKO FOR SHOW • LAGOS') {
+export function createExpresswayGantry(text, subtext = 'EKO FOR SHOW • LAGOS', bgHex = '#045d32') {
   const g = new THREE.Group();
 
   [-6.2, 6.2].forEach((x) => {
@@ -1436,12 +1656,12 @@ export function createExpresswayGantry(text, subtext = 'EKO FOR SHOW • LAGOS')
   beam.position.set(0, 7.2, 0);
   g.add(beam);
 
-  const signTex = makeSignTexture(text, '#045d32', '#ffffff', subtext);
+  const signTex = makeSignTexture(text, bgHex, '#ffffff', subtext);
   const board = new THREE.Mesh(
     new THREE.BoxGeometry(8.8, 1.65, 0.22),
     new THREE.MeshStandardMaterial({
       map: signTex,
-      emissive: 0x0a4d2a,
+      emissive: 0x111827,
       emissiveMap: signTex,
       emissiveIntensity: 0.28,
       roughness: 0.42,
@@ -1450,12 +1670,96 @@ export function createExpresswayGantry(text, subtext = 'EKO FOR SHOW • LAGOS')
   board.position.set(0, 6.55, 0.25);
   g.add(board);
 
-  // Warm overhead expressway spotlights
   [-3.2, 0, 3.2].forEach((x) => {
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), MATS.headlight);
     lamp.position.set(x, 5.6, 0.35);
     g.add(lamp);
   });
+
+  return g;
+}
+
+/**
+ * 5 Iconic 3D Nigerian City Skyline Landmarks!
+ * (National Theatre Lagos, Cocoa House Ibadan, Zuma Rock Abuja, PH Refinery Flare, Benin Bronze Monument!)
+ */
+export function createCityLandmark(landmarkId) {
+  const g = new THREE.Group();
+
+  if (landmarkId === 'zuma_rock') {
+    // ABUJA: Monumental sculpted Zuma Rock granite monolith rising on the skyline!
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x4b4642, roughness: 0.92, metalness: 0.05 });
+    const main = new THREE.Mesh(new THREE.DodecahedronGeometry(26, 2), rockMat);
+    main.scale.set(1.45, 1.35, 0.85);
+    main.position.set(22, 16, -98);
+    g.add(main);
+    const shoulder = new THREE.Mesh(new THREE.DodecahedronGeometry(16, 1), rockMat);
+    shoulder.scale.set(1.2, 0.95, 0.8);
+    shoulder.position.set(-14, 8, -108);
+    g.add(shoulder);
+  } else if (landmarkId === 'cocoa_house') {
+    // OYO (IBADAN): Towering Heritage Cocoa House Skyscraper + Brown Roof Hills!
+    const towerMat = new THREE.MeshStandardMaterial({ color: 0xe7d3b8, roughness: 0.72 });
+    const bandMat = new THREE.MeshStandardMaterial({ color: 0x6b2714, roughness: 0.65 });
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(14, 42, 10), towerMat);
+    tower.position.set(26, 21, -86);
+    g.add(tower);
+    for (let y = 6; y <= 38; y += 5) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(14.6, 1.4, 10.6), bandMat);
+      band.position.set(26, y, -86);
+      g.add(band);
+    }
+    const signTex = makeSignTexture('COCOA HOUSE', '#6b2714', '#fef08a', 'IBADAN • OYO');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(11, 2.8),
+      new THREE.MeshBasicMaterial({ map: signTex })
+    );
+    sign.position.set(26, 37, -80.4);
+    g.add(sign);
+  } else if (landmarkId === 'ph_refinery') {
+    // PORT HARCOURT: Iconic Energy Refinery Towers & Glowing Orange Gas Flare!
+    [-1, 1].forEach((side) => {
+      const stack = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.8, 34, 14), MATS.steel);
+      stack.position.set(side * 24, 17, -90);
+      g.add(stack);
+      const flare = new THREE.Mesh(new THREE.ConeGeometry(2.6, 7.5, 10), MATS.ember);
+      flare.position.set(side * 24, 37, -90);
+      g.add(flare);
+    });
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 12, 20), MATS.uberSilver);
+    tank.position.set(-24, 6, -78);
+    g.add(tank);
+  } else if (landmarkId === 'benin_bronze') {
+    // BENIN CITY (EDO): Monumental Royal Benin Bronze Crown & Red-Clay Heritage Pillar!
+    const clayMat = new THREE.MeshStandardMaterial({ color: 0x8c2d19, roughness: 0.85 });
+    const bronzeMat = new THREE.MeshPhysicalMaterial({
+      color: 0xb87333,
+      roughness: 0.28,
+      metalness: 0.9,
+      clearcoat: 0.5,
+    });
+    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(7, 9, 14, 16), clayMat);
+    pedestal.position.set(22, 7, -86);
+    g.add(pedestal);
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.8, 12, 18), bronzeMat);
+    head.position.set(22, 20, -86);
+    g.add(head);
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(5.6, 9, 14), MATS.gold);
+    crown.position.set(22, 30, -86);
+    g.add(crown);
+  } else {
+    // LAGOS: Iconic National Theatre Fluted Crown Dome on the Lagos skyline!
+    const domeMat = new THREE.MeshStandardMaterial({ color: 0xded9ce, roughness: 0.65 });
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(18, 13, 12, 24), domeMat);
+    base.position.set(24, 6, -92);
+    g.add(base);
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(20, 17, 5, 24), MATS.thiefHoodieSolid);
+    crown.position.set(24, 14, -92);
+    g.add(crown);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(15, 19, 3.5, 24), MATS.white);
+    cap.position.set(24, 18, -92);
+    g.add(cap);
+  }
 
   return g;
 }
@@ -1703,23 +2007,40 @@ export function createShortcutGate(side) {
   return g;
 }
 
-export function createLagosBuilding() {
+export function createLagosBuilding(cityConfig = null) {
   const g = new THREE.Group();
 
+  const isAbuja = Boolean(cityConfig?.modernGlass);
+  const isOyo = cityConfig?.id === 'oyo';
   const w = 4.8 + Math.random() * 2.8;
-  const h = 5.8 + Math.random() * 6.8;
+  const h = (isAbuja ? 8.2 : 5.6) + Math.random() * (isAbuja ? 8.5 : 6.4);
   const d = 5.0 + Math.random() * 2.8;
 
-  const facadeMat = BUILDING_FACADES[Math.floor(Math.random() * BUILDING_FACADES.length)];
+  const facades = getCityBuildingMaterials(cityConfig);
+  const facadeMat = facades[Math.floor(Math.random() * facades.length)];
   const building = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), facadeMat);
   building.position.y = h / 2;
   g.add(building);
 
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.45, 0.38, d + 0.45), MATS.rustMetal);
-  roof.position.y = h + 0.18;
-  g.add(roof);
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: cityConfig?.roofColor ?? 0x5c4a3f,
+    roughness: isOyo ? 0.85 : 0.65,
+    metalness: 0.35,
+  });
 
-  const awningColors = [0x00a859, 0xd92626, 0x2563eb, 0xf59e0b, 0x9333ea];
+  if (isOyo) {
+    // Iconic Ibadan Pitched Brown Corrugated Roof ("City of Brown Roofs"!)
+    const pitched = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.78, 2.3, 4), roofMat);
+    pitched.rotation.y = Math.PI / 4;
+    pitched.position.y = h + 1.12;
+    g.add(pitched);
+  } else {
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.45, 0.38, d + 0.45), roofMat);
+    roof.position.y = h + 0.18;
+    g.add(roof);
+  }
+
+  const awningColors = cityConfig?.awningColors || [0x00a859, 0xd92626, 0x2563eb, 0xf59e0b, 0x9333ea];
   const awning = new THREE.Mesh(
     new THREE.BoxGeometry(w + 0.2, 0.22, 1.4),
     new THREE.MeshStandardMaterial({
