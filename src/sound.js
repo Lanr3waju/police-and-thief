@@ -279,7 +279,7 @@ export class SoundFX {
       })
     );
     if (this.bedActive && this.bedSources.length === 0) {
-      this._startVocalCrowdBed();
+      // Keep foreground voiceovers crisp without looping unnatural background TTS chatter
     }
   }
 
@@ -375,7 +375,7 @@ export class SoundFX {
     if (!file || !this._ready()) return;
 
     const nowMs = performance.now();
-    if (!priority && nowMs - this.lastVoiceTime < 3400) return;
+    if (!priority && nowMs - this.lastVoiceTime < 7500) return;
     this.lastVoiceTime = nowMs;
 
     if (priority) {
@@ -431,28 +431,13 @@ export class SoundFX {
     this.bedActive = active;
     if (!this.ctx || !this.trafficGain || !this.crowdGain) return;
     const now = this.ctx.currentTime;
-    this.trafficGain.gain.setTargetAtTime(active ? 0.24 : 0, now, 0.55);
-    this.crowdGain.gain.setTargetAtTime(active ? 0.14 : 0, now, 0.65);
-
+    // Clean, pure natural outdoor road-air & breeze ambience (no robotic looping TTS chatter!)
+    this.trafficGain.gain.setTargetAtTime(active ? 0.22 : 0, now, 0.55);
+    this.crowdGain.gain.setTargetAtTime(active ? 0.07 : 0, now, 0.65);
     if (this.bedBus) {
-      this.bedBus.gain.setTargetAtTime(active ? 1.0 : 0.0, now, 0.5);
+      this.bedBus.gain.setTargetAtTime(0.0, now, 0.25);
     }
-
-    if (active) {
-      this._startVocalCrowdBed();
-      if (!this.clapInterval) {
-        this.clapStep = 0;
-        // Organic street acapella handclap pattern (1-2-rest-clap rhythm — zero instruments!)
-        this.clapInterval = setInterval(() => {
-          if (!this.bedActive || this.muted) return;
-          const beat = this.clapStep % 4;
-          if (beat === 1 || beat === 3) {
-            this._playBodyClap(beat === 3);
-          }
-          this.clapStep++;
-        }, 310);
-      }
-    } else if (this.clapInterval) {
+    if (this.clapInterval) {
       clearInterval(this.clapInterval);
       this.clapInterval = null;
     }

@@ -463,7 +463,8 @@ function renderShopModal() {
     return;
   }
 
-  const items = SHOP_CATALOG[activeShopTab] || [];
+  const items = store.getCategoryItems(activeShopTab);
+  const ownedList = store.data.owned[activeShopTab] || [];
   const equipKey =
     activeShopTab === 'outfits'
       ? 'outfit'
@@ -473,30 +474,54 @@ function renderShopModal() {
       ? 'sneaker'
       : 'vehicle';
 
-  container.innerHTML = items
-    .map((item) => {
-      const owned = store.data.owned[activeShopTab].includes(item.id);
-      const equipped = store.data.equipped[equipKey] === item.id;
-      const btnClass = equipped ? 'active' : owned ? 'equip' : 'buy';
-      const btnLabel = equipped
-        ? '✓ EQUIPPED'
-        : owned
-        ? 'EQUIP'
-        : `₦${item.price.toLocaleString()}`;
+  const metaHtml = `
+    <div class="shop-meta-bar">
+      <span>OWNED: <strong>${ownedList.length}</strong> / ${SHOP_CATALOG[activeShopTab].length}+ (∞ Endless)</span>
+      <span>Tap 👁️ to preview in 3D</span>
+    </div>
+  `;
 
-      return `
-        <div class="shop-item-card ${equipped ? 'equipped' : ''}">
-          <div>
-            <div class="shop-item-name">${item.name}</div>
-            <div class="shop-item-desc">${item.desc}</div>
+  container.innerHTML =
+    metaHtml +
+    items
+      .map((item, idx) => {
+        const owned = ownedList.includes(item.id);
+        const equipped = store.data.equipped[equipKey] === item.id;
+        const canAfford = store.data.wallet >= item.price;
+        const btnClass = equipped ? 'active' : owned ? 'equip' : canAfford ? 'buy' : 'buy locked-price';
+        const btnLabel = equipped
+          ? '✓ EQUIPPED'
+          : owned
+          ? 'EQUIP'
+          : `₦${item.price.toLocaleString()}`;
+
+        return `
+          <div class="shop-item-card ${equipped ? 'equipped' : ''}">
+            <div class="shop-item-left">
+              <div class="shop-item-name"><span class="shop-tier-num">#${idx + 1}</span> ${item.name}</div>
+              <div class="shop-item-desc">${item.desc}</div>
+            </div>
+            <div class="shop-item-actions">
+              <button type="button" class="shop-preview-btn" data-preview-id="${item.id}" title="Preview in 3D">👁️</button>
+              <button type="button" class="shop-buy-btn ${btnClass}" data-shop-id="${item.id}" ${equipped ? 'disabled' : ''}>
+                ${btnLabel}
+              </button>
+            </div>
           </div>
-          <button type="button" class="shop-buy-btn ${btnClass}" data-shop-id="${item.id}" ${equipped ? 'disabled' : ''}>
-            ${btnLabel}
-          </button>
-        </div>
-      `;
-    })
-    .join('');
+        `;
+      })
+      .join('');
+
+  container.querySelectorAll('[data-preview-id]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-preview-id');
+      const item = items.find((x) => x.id === id);
+      if (!item) return;
+      const previewSpecs = { ...store.getEquippedSpecs(), [equipKey]: item };
+      game.applyCosmetics(showCar, previewSpecs);
+      showShopMessage(`👁️ Previewing ${item.name} in 3D!`);
+    });
+  });
 
   container.querySelectorAll('[data-shop-id]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -706,7 +731,8 @@ el('btn-shop-go').addEventListener('click', () => {
 });
 el('btn-close-shop').addEventListener('click', () => {
   el('shop-modal').classList.add('hidden');
-  game.setGaragePreview(false);
+  // Restore actually equipped cosmetics (clears any temporary 3D try-on preview)
+  game.applyCosmetics(false);
 });
 el('btn-switch-user').addEventListener('click', () => {
   lb.signOut();
