@@ -1,6 +1,10 @@
 import './style.css';
+import { inject, track } from '@vercel/analytics';
 import { LagosRunnerGame } from './game.js';
 import { LeaderboardClient } from './leaderboard.js';
+
+// Initialize Vercel Web Analytics (tracks visitors, pageviews, referrals, countries & devices)
+inject();
 
 const el = (id) => document.getElementById(id);
 const lb = new LeaderboardClient();
@@ -284,6 +288,7 @@ const ui = {
     el('gameover-screen').classList.remove('hidden');
 
     // Submit run to global Supabase leaderboard & refresh standings!
+    track('run_completed', { distance: Math.floor(distance), naira: Math.floor(naira) });
     if (lb.hasProfile()) {
       const submitRes = await lb.submitRun(distance, naira);
       if (submitRes.ok) {
@@ -342,6 +347,7 @@ el('username-form').addEventListener('submit', async (e) => {
       if (!res.ok) {
         showAuthError(res.error || 'Could not sign in.');
       } else {
+        track('player_registered');
         el('username-modal').classList.add('hidden');
         updatePlayerBadge();
       }
@@ -359,6 +365,7 @@ el('username-form').addEventListener('submit', async (e) => {
           showAuthError(res.error || 'Invalid username.');
         }
       } else {
+        track('player_registered');
         el('username-modal').classList.add('hidden');
         updatePlayerBadge();
       }
@@ -383,6 +390,7 @@ el('secure-form').addEventListener('submit', async (e) => {
   try {
     const res = await lb.setPassword(pw);
     if (res.ok) {
+      track('account_secured');
       msg.textContent = '✅ Account secured! Your username is now password-protected.';
       msg.style.color = '#19e07e';
       msg.classList.remove('hidden');
@@ -409,11 +417,15 @@ function handlePlayRequest() {
     openUsernameModal('register');
     return;
   }
+  track('run_started');
   game.startIntro();
 }
 
 el('btn-play').addEventListener('click', handlePlayRequest);
-el('btn-retry').addEventListener('click', () => game.restartImmediate());
+el('btn-retry').addEventListener('click', () => {
+  track('run_started');
+  game.restartImmediate();
+});
 el('btn-pause').addEventListener('click', () => game.togglePause());
 el('btn-resume').addEventListener('click', () => game.togglePause());
 el('btn-restart-pause').addEventListener('click', () => game.restartImmediate());
