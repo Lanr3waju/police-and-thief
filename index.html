@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0d1b12" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>POLICE AND THIEF — Lagos Run</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Outfit:wght@500;700;900&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="game-root">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Damage / Heat / Rain Vignette Overlay -->
+      <div id="vignette-overlay"></div>
+      <div id="speed-lines"></div>
+
+      <!-- Top HUD (visible during gameplay) -->
+      <div id="hud" class="hidden">
+        <div class="hud-top">
+          <div class="hud-left">
+            <div class="stat-pill distance-pill">
+              <span class="stat-label">LAGOS</span>
+              <span id="hud-distance" class="stat-value">0m</span>
+            </div>
+            <div class="stat-pill naira-pill">
+              <span class="naira-symbol">₦</span>
+              <span id="hud-naira" class="stat-value">0</span>
+            </div>
+          </div>
+
+          <div class="hud-right">
+            <div class="heat-meter" title="Chase Intensity">
+              <span class="heat-label">HEAT</span>
+              <div class="heat-bars" id="heat-bars">
+                <span class="bar active"></span>
+                <span class="bar"></span>
+                <span class="bar"></span>
+                <span class="bar"></span>
+                <span class="bar"></span>
+              </div>
+            </div>
+            <button id="btn-mute" class="icon-btn" aria-label="Toggle Sound">🔊</button>
+            <button id="btn-pause" class="icon-btn" aria-label="Pause">⏸</button>
+          </div>
+        </div>
+
+        <!-- Police proximity warning bar -->
+        <div id="police-warning" class="hidden">
+          <span class="siren-dot red"></span>
+          <span>POLICE RIGHT BEHIND YOU!</span>
+          <span class="siren-dot blue"></span>
+        </div>
+
+        <!-- Active Perk / Vehicle Bar -->
+        <div id="perk-bar-wrap" class="hidden">
+          <div class="perk-header">
+            <span id="perk-name">MERCEDES GLE</span>
+            <span id="perk-tag">INVINCIBLE</span>
+          </div>
+          <div class="perk-track">
+            <div id="perk-fill"></div>
+          </div>
+        </div>
+
+        <!-- Dynamic Event Banner -->
+        <div id="event-banner" class="hidden">
+          <div id="event-title">GO-SLOW AHEAD!</div>
+          <div id="event-sub">Dodge the Danfo buses</div>
+        </div>
+
+        <!-- Shortcut Choice Prompt -->
+        <div id="shortcut-prompt" class="hidden">
+          <div class="shortcut-badge">SHORTCUT OR DEAD END?</div>
+          <div id="shortcut-dir">SWIPE RIGHT TO ENTER →</div>
+        </div>
+
+        <!-- Floating Score / Pickup Toasts -->
+        <div id="toast-layer"></div>
+
+        <!-- Live Lagos Street Voiceover Speech Pill -->
+        <div id="voice-caption" class="hidden"></div>
+
+        <!-- Zone Sign -->
+        <div id="zone-badge">IKEJA EXPRESSWAY</div>
+      </div>
+
+      <!-- Start / Intro Screen -->
+      <div id="start-screen">
+        <div class="title-header">
+          <div class="top-player-bar">
+            <div id="player-pill" class="player-pill hidden">
+              <span class="player-dot"></span>
+              <span id="player-pill-name">@runner</span>
+              <button id="btn-switch-user" class="mini-link" title="Switch Player">Switch</button>
+            </div>
+            <button id="btn-open-lb" class="lb-chip-btn">🏆 LEADERBOARD</button>
+          </div>
+
+          <div class="lagos-chip">🇳🇬 LAGOS EDITION • 3D RUNNER</div>
+          <h1 class="game-title">
+            <span class="title-police">POLICE</span>
+            <span class="title-amp">&amp;</span>
+            <span class="title-thief">THIEF</span>
+          </h1>
+          <p class="game-subtitle">Click the laptop. Grab the cash. Outrun the boys in black.</p>
+        </div>
+
+        <div class="intro-prompt-box" id="intro-cta-box">
+          <button id="btn-play" class="cta-btn">
+            <span class="cta-icon">💻</span>
+            <span class="cta-text">CLICK LAPTOP TO START</span>
+          </button>
+          <div class="best-row" id="start-best-row">
+            <span>BEST RUN: <strong id="start-best-dist">0m</strong></span>
+            <span>•</span>
+            <span>BANK: <strong id="start-best-naira">₦0</strong></span>
+          </div>
+          <div class="controls-hint">
+            <span>⬅️ ➡️ Swipe / A D: Lanes</span>
+            <span>⬆️ Swipe / Space: Jump</span>
+            <span>⬇️ Swipe / S: Slide</span>
+          </div>
+        </div>
+
+        <!-- Shown briefly during cinematic intro -->
+        <div id="intro-caption" class="hidden">
+          <div id="intro-caption-text">💻 Clicking laptop...</div>
+        </div>
+      </div>
+
+      <!-- New Player Unique Username Onboarding Modal -->
+      <div id="username-modal" class="modal-overlay hidden">
+        <div class="modal-card auth-card">
+          <div class="lagos-chip">🌍 GLOBAL LAGOS LEADERBOARD</div>
+          <h2 id="auth-title">CHOOSE YOUR TAG</h2>
+          <p id="auth-sub" class="modal-sub">
+            Pick a unique username to track your distance &amp; Naira globally.
+          </p>
+
+          <form id="username-form" class="auth-form">
+            <input
+              id="input-username"
+              type="text"
+              class="text-input"
+              placeholder="e.g. LagosKing99"
+              minlength="3"
+              maxlength="20"
+              autocomplete="username"
+              required
+            />
+            <input
+              id="input-login-password"
+              type="password"
+              class="text-input hidden"
+              placeholder="Enter account password"
+              autocomplete="current-password"
+            />
+            <div id="auth-error" class="form-error hidden"></div>
+            <button id="btn-auth-submit" type="submit" class="cta-btn">ENTER LAGOS</button>
+            <button id="btn-auth-toggle" type="button" class="text-link-btn">
+              Returning player? Sign in with password
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Global Leaderboard Modal -->
+      <div id="leaderboard-modal" class="modal-overlay hidden">
+        <div class="modal-card lb-card">
+          <div class="lb-modal-header">
+            <div>
+              <div class="lagos-chip">🌍 WORLDWIDE</div>
+              <h2>LAGOS TOP RUNNERS</h2>
+            </div>
+            <button id="btn-close-lb" class="icon-btn" aria-label="Close">✕</button>
+          </div>
+
+          <div id="lb-my-rank-banner" class="my-rank-banner hidden"></div>
+
+          <div class="lb-table-wrap">
+            <table class="lb-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>PLAYER</th>
+                  <th>DISTANCE</th>
+                  <th>NAIRA</th>
+                </tr>
+              </thead>
+              <tbody id="lb-tbody">
+                <tr>
+                  <td colspan="4" class="lb-loading">Loading global standings...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="pause-screen" class="modal-overlay hidden">
+        <div class="modal-card">
+          <h2>PAUSED</h2>
+          <p class="modal-sub">Catch your breath before the police do.</p>
+          <div class="modal-actions">
+            <button id="btn-resume" class="cta-btn">RESUME RUN</button>
+            <button id="btn-restart-pause" class="secondary-btn">RESTART</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over / Busted Screen + Global Rank & Password Lock -->
+      <div id="gameover-screen" class="modal-overlay hidden">
+        <div class="modal-card busted-card">
+          <div class="busted-stamp">BUSTED!</div>
+          <p id="busted-reason" class="modal-sub">Caught by the Lagos Patrol!</p>
+
+          <div class="summary-grid">
+            <div class="summary-item">
+              <span class="s-label">DISTANCE</span>
+              <span id="go-distance" class="s-val">0m</span>
+            </div>
+            <div class="summary-item">
+              <span class="s-label">NAIRA GRABBED</span>
+              <span id="go-naira" class="s-val gold">₦0</span>
+            </div>
+            <div class="summary-item">
+              <span class="s-label">GLOBAL RANK</span>
+              <span id="go-rank" class="s-val green">#—</span>
+            </div>
+            <div class="summary-item">
+              <span class="s-label">BEST RUN</span>
+              <span id="go-best" class="s-val">0m</span>
+            </div>
+          </div>
+
+          <div id="new-record-badge" class="hidden">🏆 NEW PERSONAL RECORD!</div>
+
+          <!-- Post-first-game Password Security Prompt -->
+          <div id="secure-account-box" class="secure-box hidden">
+            <div class="secure-title">🔒 Secure <span id="secure-username">your tag</span> with a password</div>
+            <p class="secure-sub">Keep your username &amp; global rank protected across devices.</p>
+            <form id="secure-form" class="secure-row">
+              <input
+                id="input-new-password"
+                type="password"
+                class="text-input compact"
+                placeholder="New password (4+ chars)"
+                minlength="4"
+                required
+              />
+              <button id="btn-save-password" type="submit" class="save-pw-btn">LOCK</button>
+            </form>
+            <div id="secure-msg" class="secure-msg hidden"></div>
+          </div>
+
+          <!-- Compact Top Leaderboard Preview right on Game Over -->
+          <div class="go-lb-preview">
+            <div class="go-lb-header">
+              <span>🌍 GLOBAL STANDINGS</span>
+              <button id="btn-go-full-lb" class="mini-link">View Full →</button>
+            </div>
+            <div id="go-lb-list" class="go-lb-list">
+              <div class="lb-loading">Updating global rank...</div>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button id="btn-retry" class="cta-btn">RUN AGAIN</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

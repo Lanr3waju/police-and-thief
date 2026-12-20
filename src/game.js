@@ -1,0 +1,1682 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import {
+  createThiefCharacter,
+  createPoliceCharacter,
+  createGLE,
+  createUber,
+  createOkada,
+  createDanfo,
+  createPolicePatrolVan,
+  createKeke,
+  createHawker,
+  createBystander,
+  createRoadsideStall,
+  createExpresswayGantry,
+  createOverheadWiresAndBunting,
+  createSuyaStand,
+  createSuyaPickup,
+  createRoadBarrier,
+  createOverheadCanopy,
+  createOpenGutter,
+  createNairaCoin,
+  createVehiclePickup,
+  createShortcutGate,
+  createLagosBuilding,
+  createPalmTree,
+  createElectricPole,
+  setBuildingEmissiveIntensity,
+} from './models.js';
+import { SoundFX } from './sound.js';
+import {
+  createAsphaltTextures,
+  createCurbTexture,
+  createSidewalkTexture,
+  createLagosSkyDome,
+  createNairaNoteTexture,
+} from './textures.js';
+
+const LANE_X = [-2.8, 0, 2.8];
+const LAGOS_ZONES = [
+  'IKEJA EXPRESSWAY',
+  'OJUELEGBA UNDERBRIDGE',
+  'YABA MARKET ROAD',
+  'SURULERE STADIUM',
+  'THIRD MAINLAND LINK',
+  'LEKKI PHASE 1',
+  'VICTORIA ISLAND',
+  'BALOGUN MARKET',
+];
+
+const GANTRY_SIGNS = [
+  ['WELCOME TO LAGOS', 'EKO FOR SHOW • KEEP RUNNING'],
+  ['IKEJA → OSHODI → LEKKI', 'LAGOS EXPRESSWAY'],
+  ['OJUELEGBA UNDERBRIDGE', 'WATCH FOR GO-SLOW'],
+  ['BALOGUN MARKET AHEAD', 'BUSY STREET ZONE'],
+];
+
+const STALL_KINDS = ['suya', 'garri', 'bole', 'puffpuff', 'water'];
+
+const RANDOM_EVENTS = [
+  { id: 'GO_SLOW', title: 'LAGOS GO-SLOW!', sub: 'Danfo & Keke traffic jam — weave fast!', type: 'danger', voice: 'danfo_conductor' },
+  { id: 'FRONT_POLICE', title: 'POLICE AMBUSH AHEAD!', sub: 'Black-on-black patrol in front — dodge or jump!', type: 'danger', voice: 'front_police' },
+  { id: 'OKADA_RUSH', title: 'OKADA RUSH!', sub: 'Oncoming bikes speeding down the lanes!', type: 'danger', voice: 'okada_boost' },
+  { id: 'HAWKER_CROSS', title: 'TRAFFIC HAWKERS!', sub: 'Pure water & Gala hawkers crossing the road!', type: 'normal', voice: 'buy_water_gala' },
+  { id: 'NAIRA_RAIN', title: 'NAIRA RAIN!', sub: '₦1,000 notes flying everywhere — grab them!', type: 'good', voice: 'naira_rain' },
+  { id: 'SUYA_FEST', title: 'SUYA NIGHT!', sub: 'Grab spicy Suya for a fiery pepper boost!', type: 'good', voice: 'buy_suya' },
+  { id: 'MARKET_BUSTLE', title: 'BALO-MARKET RUSH!', sub: 'Garri, Bole & busy hawkers everywhere!', type: 'normal', voice: 'buy_garri' },
+  { id: 'LAGOS_RAIN', title: 'LAGOS DOWNPOUR!', sub: 'Heavy rain, thunder & slick wet roads!', type: 'normal', voice: 'rain_alert' },
+  { id: 'NEPA_BLACKOUT', title: 'NEPA TOOK LIGHT!', sub: 'Blackout! Follow headlights & neon signs!', type: 'danger', voice: 'nepa_off' },
+  { id: 'CHECKPOINT', title: 'POLICE CHECKPOINT!', sub: 'Patrol van sirens, barriers & front officers!', type: 'danger', voice: 'front_police' },
+];
+
+export class LagosRunnerGame {
+  constructor(canvas, ui) {
+    this.canvas = canvas;
+    this.ui = ui;
+    this.sfx = new SoundFX((caption, priority) => {
+      if (this.ui.showVoiceCaption) this.ui.showVoiceCaption(caption, priority);
+    });
+
+    this.state = 'IDLE'; // IDLE | INTRO | PLAYING | PAUSED | GAMEOVER
+    this.introTimer = 0;
+    this.introStage = 0;
+    this.elapsed = 0;
+
+    // Runner state
+    this.lane = 1;
+    this.playerX = 0;
+    this.playerY = 0;
+    this.playerVy = 0;
+    this.isGrounded = true;
+    this.isSliding = false;
+    this.slideTimer = 0;
+    this.jumpBuffer = 0;
+    this.runCycle = 0;
+    this.footstepTimer = 0;
+    this.dustTimer = 0;
+
+    // Progression & difficulty
+    this.distance = 0;
+    this.naira = 0;
+    this.coinCombo = 0;
+    this.coinComboTimer = 0;
+    this.baseSpeed = 19.5;
+    this.currentSpeed = 19.5;
+    this.heatLevel = 1;
+    this.perksUsed = 0;
+    this.nextMilestoneDist = 280;
+    this.zoneIndex = 0;
+
+    // Police chaser state
+    this.policeDist = 3.2;
+    this.policeX = 0;
+    this.policeCycle = 0;
+    this.policeShoutTimer = 8;
+
+    // Active Vehicle / Suya Perk
+    this.activePerk = null;
+    this.perkTimer = 0;
+    this.perkDuration = 1;
+    this.uberShield = false;
+
+    // Random Events, Weather & NEPA Blackout
+    this.eventTimer = 8.5;
+    this.activeEvent = null;
+    this.activeEventTimer = 0;
+    this.isRaining = false;
+    this.isBlackout = false;
+    this.lightningTimer = 4;
+    this.lightningFlash = 0;
+    this.hornTimer = 5;
+
+    // Shortcut state
+    this.shortcutTimer = 20;
+    this.activeShortcut = null;
+
+    // Camera shake
+    this.shakeTime = 0;
+    this.shakeIntensity = 0;
+
+    // Pools / Lists
+    this.obstacles = [];
+    this.pickups = [];
+    this.particles = [];
+    this.scenery = [];
+    this.gantries = [];
+    this.bystanders = [];
+    this.stalls = [];
+    this.spawnTimer = 0.75;
+
+    this.nairaParticleMat = new THREE.MeshBasicMaterial({
+      map: createNairaNoteTexture(),
+      side: THREE.DoubleSide,
+    });
+
+    this.bestDist = parseInt(localStorage.getItem('pat_best_dist') || '0', 10);
+    this.bestNaira = parseInt(localStorage.getItem('pat_best_naira') || '0', 10);
+    this.ui.updateBestScores(this.bestDist, this.bestNaira);
+
+    this._initScene();
+    this._initActors();
+    this._initWorld();
+    this._initRain();
+
+    this.clock = new THREE.Clock();
+    this._bindResize();
+    this._animate();
+  }
+
+  _initScene() {
+    this.scene = new THREE.Scene();
+    this.sunnyFog = new THREE.Color(0xf7c988);
+    this.rainFog = new THREE.Color(0x364654);
+    this.nightFog = new THREE.Color(0x0c1122);
+    this.scene.fog = new THREE.FogExp2(0xf7c988, 0.0098);
+
+    this.skyDome = createLagosSkyDome();
+    this.scene.add(this.skyDome);
+
+    this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 240);
+    this.camera.position.set(1.45, 2.0, 3.15);
+    this.camera.lookAt(0, 1.38, 0);
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: this.canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.98;
+
+    // REAL Image-Based Reflections (RoomEnvironment PMREM) for glossy GLE, chrome, gold & wet asphalt!
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.65;
+    pmrem.dispose();
+
+    // Post-Processing Composer + Crisp Subtle Unreal Bloom (clean glow without washing out signs!)
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.22, // subtle, crisp glow
+      0.38,
+      0.94 // only genuinely bright emissive lights & sun bloom
+    );
+    this.composer.addPass(this.bloomPass);
+
+    // Warm Golden-Hour Lagos Sunlight + Hemisphere + Rim Light + Police Siren Dynamic Light!
+    this.hemiLight = new THREE.HemisphereLight(0xffe8c2, 0x2f3f36, 0.88);
+    this.scene.add(this.hemiLight);
+
+    this.sunLight = new THREE.DirectionalLight(0xffe6b3, 1.48);
+    this.sunLight.position.set(14, 24, 12);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.camera.near = 2;
+    this.sunLight.shadow.camera.far = 85;
+    const d = 24;
+    this.sunLight.shadow.camera.left = -d;
+    this.sunLight.shadow.camera.right = d;
+    this.sunLight.shadow.camera.top = d;
+    this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.shadow.bias = -0.0005;
+    this.scene.add(this.sunLight);
+
+    this.rimLight = new THREE.DirectionalLight(0x7cc8ff, 0.72);
+    this.rimLight.position.set(-12, 10, -16);
+    this.scene.add(this.rimLight);
+
+    // Dynamic Player Headlight / Laptop Glow Light (shines bright during NEPA Blackout!)
+    this.playerGlowLight = new THREE.PointLight(0xffe9b0, 0, 18);
+    this.playerGlowLight.position.set(0, 1.8, -1.5);
+    this.scene.add(this.playerGlowLight);
+
+    // Dynamic Police Red/Blue Siren Strobe Light behind runner!
+    this.policeSirenLight = new THREE.PointLight(0xff2222, 0, 14);
+    this.policeSirenLight.position.set(0, 2.2, 3.2);
+    this.scene.add(this.policeSirenLight);
+  }
+
+  _initActors() {
+    this.playerGroup = new THREE.Group();
+    this.scene.add(this.playerGroup);
+
+    this.thief = createThiefCharacter();
+    this.thief.root.rotation.y = 0;
+    this.playerGroup.add(this.thief.root);
+
+    this.vehicleMeshes = {
+      gle: createGLE(),
+      uber: createUber(),
+      okada: createOkada(false),
+    };
+    Object.values(this.vehicleMeshes).forEach((m) => {
+      m.visible = false;
+      this.playerGroup.add(m);
+    });
+
+    this.police = createPoliceCharacter();
+    this.police.root.position.set(-4.5, 0, 1.8);
+    this.police.root.visible = false;
+    this.scene.add(this.police.root);
+  }
+
+  _initWorld() {
+    // High-detail PBR Lagos Asphalt Road (turns glossy & reflective in the rain!)
+    const { map, bumpMap } = createAsphaltTextures();
+    this.roadTexture = map;
+    this.roadBump = bumpMap;
+    this.roadMat = new THREE.MeshStandardMaterial({
+      map: this.roadTexture,
+      bumpMap: this.roadBump,
+      bumpScale: 0.04,
+      roughness: 0.84,
+      metalness: 0.08,
+    });
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 240), this.roadMat);
+    road.rotation.x = -Math.PI / 2;
+    road.position.z = -90;
+    road.receiveShadow = true;
+    this.scene.add(road);
+
+    // Yellow & Black Lagos Concrete Curbs + Interlocking Paved Sidewalks
+    this.curbTexture = createCurbTexture();
+    const curbMat = new THREE.MeshStandardMaterial({ map: this.curbTexture, roughness: 0.82 });
+    this.sidewalkTexture = createSidewalkTexture();
+    const sidewalkMat = new THREE.MeshStandardMaterial({
+      map: this.sidewalkTexture,
+      roughness: 0.9,
+    });
+
+    [-5.5, 5.5].forEach((x) => {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.28, 240), curbMat);
+      curb.position.set(x, 0.14, -90);
+      curb.receiveShadow = true;
+      this.scene.add(curb);
+    });
+
+    [-18, 18].forEach((x) => {
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(24, 240), sidewalkMat);
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.set(x, -0.02, -90);
+      ground.receiveShadow = true;
+      this.scene.add(ground);
+    });
+
+    // PACKED, LIVELY Lagos Roadside Blocks (Buildings + Food Stalls + Crowds + Overhead Wires!)
+    for (let i = 0; i < 16; i++) {
+      this._spawnSceneryRow(12 - i * 10.5, i);
+    }
+
+    // Giant Overhead Lagos Expressway Gantries (run under them!)
+    for (let i = 0; i < 3; i++) {
+      const [title, sub] = GANTRY_SIGNS[i % GANTRY_SIGNS.length];
+      const gantry = createExpresswayGantry(title, sub);
+      gantry.position.z = -28 - i * 56;
+      this.scene.add(gantry);
+      this.gantries.push(gantry);
+    }
+  }
+
+  _spawnSceneryRow(z, index) {
+    const rowGroup = new THREE.Group();
+    rowGroup.position.z = z;
+
+    [-1, 1].forEach((side) => {
+      // Multi-story Lagos Building with glowing neon signboard
+      const b = createLagosBuilding();
+      b.position.set(side * (10.8 + Math.random() * 1.1), 0, 0);
+      b.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+      rowGroup.add(b);
+
+      // Lively Sidewalk Market Stall (Suya, Garri, Bole, Puff-Puff, Pure Water) on ~65% of blocks!
+      if ((index + (side > 0 ? 1 : 0)) % 2 === 0) {
+        const kind = STALL_KINDS[(index * 3 + (side > 0 ? 2 : 0)) % STALL_KINDS.length];
+        const stall = createRoadsideStall(kind);
+        stall.position.set(side * 7.2, 0, (Math.random() - 0.5) * 2.5);
+        stall.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+        rowGroup.add(stall);
+        this.stalls.push({
+          mesh: stall,
+          parentRow: rowGroup,
+          voiceKey: stall.userData.voiceKey,
+          kind,
+          spoken: false,
+        });
+        if (stall.userData.vendor) this.bystanders.push(stall.userData.vendor);
+      } else {
+        // Animated Lagos Bystanders cheering / reacting on sidewalk!
+        const person = createBystander();
+        person.position.set(side * 6.5, 0, (Math.random() - 0.5) * 3.5);
+        person.rotation.y = side < 0 ? Math.PI * 0.45 : -Math.PI * 0.45;
+        rowGroup.add(person);
+        this.bystanders.push(person);
+      }
+
+      // Alternating Palm Trees & NEPA Electric Poles
+      if (index % 2 === 0) {
+        const pole = createElectricPole();
+        pole.position.set(side * 6.05, 0, 3.6);
+        rowGroup.add(pole);
+      } else {
+        const palm = createPalmTree();
+        palm.position.set(side * 7.0, 0, -3.5);
+        rowGroup.add(palm);
+      }
+    });
+
+    // Overhead sagging NEPA cables + festive Lagos market flags across the street!
+    if (index % 2 === 0) {
+      const overhead = createOverheadWiresAndBunting(index % 4 === 0);
+      overhead.position.z = 3.6;
+      rowGroup.add(overhead);
+    }
+
+    this.scene.add(rowGroup);
+    this.scenery.push(rowGroup);
+  }
+
+  _initRain() {
+    const count = 650;
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * 28;
+      positions[i * 3 + 1] = Math.random() * 18;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 44 - 10;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({
+      color: 0xd8f0ff,
+      size: 0.18,
+      transparent: true,
+      opacity: 0.82,
+    });
+    this.rainPoints = new THREE.Points(geo, mat);
+    this.rainPoints.visible = false;
+    this.scene.add(this.rainPoints);
+  }
+
+  _bindResize() {
+    window.addEventListener('resize', () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(w, h);
+      this.composer.setSize(w, h);
+      this.bloomPass.setSize(w, h);
+    });
+  }
+
+  // ==================== PUBLIC CONTROLS ====================
+
+  unlockAudio() {
+    this.sfx.unlock();
+  }
+
+  startIntro() {
+    if (this.state !== 'IDLE') return;
+    this.sfx.unlock();
+    this.state = 'INTRO';
+    this.introTimer = 0;
+    this.introStage = 0;
+    this.ui.showIntroCaption('💻 Clicking laptop...');
+    this.sfx.playLaptopClick();
+  }
+
+  restartImmediate() {
+    this.sfx.unlock();
+    this._resetRunState();
+    this.state = 'PLAYING';
+    this.thief.root.rotation.y = Math.PI;
+    this.thief.laptop.position.set(-0.32, 1.15, 0.08);
+    this.thief.laptop.rotation.set(0.1, Math.PI / 2, 0.25);
+    this.thief.laptop.scale.setScalar(0.75);
+    this.police.root.visible = true;
+    this.police.root.rotation.y = Math.PI;
+    this.police.root.position.set(0, 0, this.policeDist);
+    this.ui.enterGameplayUI();
+    this.sfx.setCityAmbience(true);
+    this.sfx.playPoliceWhistle(0.45);
+    this.sfx.playVoice('catch_am_intro', true);
+  }
+
+  togglePause() {
+    if (this.state === 'PLAYING') {
+      this.state = 'PAUSED';
+      this.sfx.setCityAmbience(false);
+      this.sfx.setRain(false);
+      this.sfx.setVehicleEngine(null);
+      this.ui.setPaused(true);
+    } else if (this.state === 'PAUSED') {
+      this.state = 'PLAYING';
+      this.clock.getDelta();
+      this.sfx.setCityAmbience(true);
+      if (this.isRaining) this.sfx.setRain(true);
+      if (this.activePerk && this.activePerk !== 'suya') this.sfx.setVehicleEngine(this.activePerk);
+      this.ui.setPaused(false);
+    }
+  }
+
+  toggleMute() {
+    this.sfx.unlock();
+    return this.sfx.toggleMute();
+  }
+
+  swipeLeft() {
+    if (this.state !== 'PLAYING') return;
+    if (
+      this.activeShortcut &&
+      !this.activeShortcut.triggered &&
+      this.activeShortcut.side === -1 &&
+      this.lane === 0 &&
+      this.activeShortcut.z > -16 &&
+      this.activeShortcut.z < 4
+    ) {
+      this._triggerShortcut(this.activeShortcut);
+      return;
+    }
+    if (this.lane > 0) {
+      this.lane--;
+      this.sfx.playSwipe();
+    }
+  }
+
+  swipeRight() {
+    if (this.state !== 'PLAYING') return;
+    if (
+      this.activeShortcut &&
+      !this.activeShortcut.triggered &&
+      this.activeShortcut.side === 1 &&
+      this.lane === 2 &&
+      this.activeShortcut.z > -16 &&
+      this.activeShortcut.z < 4
+    ) {
+      this._triggerShortcut(this.activeShortcut);
+      return;
+    }
+    if (this.lane < 2) {
+      this.lane++;
+      this.sfx.playSwipe();
+    }
+  }
+
+  jump() {
+    if (this.state !== 'PLAYING') return;
+    if (this.activePerk === 'gle' || this.activePerk === 'uber') return;
+    if (this.isGrounded) {
+      this._doJump();
+    } else {
+      this.jumpBuffer = 0.16;
+    }
+  }
+
+  slide() {
+    if (this.state !== 'PLAYING') return;
+    if (this.activePerk === 'gle' || this.activePerk === 'uber') return;
+    if (!this.isGrounded) {
+      this.playerVy = -26;
+    }
+    this.isSliding = true;
+    this.slideTimer = 0.62;
+    this.sfx.playSlide();
+  }
+
+  _doJump() {
+    this.isGrounded = false;
+    this.isSliding = false;
+    this.slideTimer = 0;
+    this.playerVy = 14.8;
+    this.jumpBuffer = 0;
+    this.sfx.playJump();
+  }
+
+  // ==================== RESET ====================
+
+  _resetRunState() {
+    this.obstacles.forEach((o) => this.scene.remove(o.mesh));
+    this.obstacles = [];
+    this.pickups.forEach((p) => this.scene.remove(p.mesh));
+    this.pickups = [];
+    this.particles.forEach((pt) => this.scene.remove(pt.mesh));
+    this.particles = [];
+    if (this.activeShortcut) {
+      this.scene.remove(this.activeShortcut.mesh);
+      this.activeShortcut = null;
+    }
+
+    this.lane = 1;
+    this.playerX = 0;
+    this.playerY = 0;
+    this.playerVy = 0;
+    this.isGrounded = true;
+    this.isSliding = false;
+    this.slideTimer = 0;
+    this.jumpBuffer = 0;
+
+    this.distance = 0;
+    this.naira = 0;
+    this.coinCombo = 0;
+    this.baseSpeed = 19.5;
+    this.currentSpeed = 19.5;
+    this.heatLevel = 1;
+    this.perksUsed = 0;
+    this.nextMilestoneDist = 280;
+    this.zoneIndex = 0;
+
+    this.policeDist = 3.2;
+    this.policeX = 0;
+    this.policeShoutTimer = 8;
+
+    this._endPerk();
+    this.eventTimer = 8.5;
+    this.activeEvent = null;
+    this.activeEventTimer = 0;
+    this.isRaining = false;
+    this.isBlackout = false;
+    this.rainPoints.visible = false;
+    this.sfx.setRain(false);
+    this.shortcutTimer = 20;
+    this.spawnTimer = 0.8;
+
+    this.playerGroup.position.set(0, 0, 0);
+    this.playerGroup.rotation.set(0, 0, 0);
+    this.thief.root.visible = true;
+    this.thief.bodyPivot.scale.set(1, 1, 1);
+    this.thief.bodyPivot.position.set(0, 0, 0);
+
+    this.ui.hideShortcutPrompt();
+    this.ui.setZone(LAGOS_ZONES[0]);
+    this.ui.setVignette('');
+    this.ui.setPoliceWarning(false);
+    this.ui.setSpeedLines(false);
+  }
+
+  // ==================== PARTICLES (MONEY, SMOKE, DUST, CRASHES) ====================
+
+  _spawnMoneyBurst(origin, count = 36) {
+    const geo = new THREE.PlaneGeometry(0.46, 0.23);
+    for (let i = 0; i < count; i++) {
+      const mesh = new THREE.Mesh(geo, this.nairaParticleMat);
+      mesh.position.copy(origin);
+      this.scene.add(mesh);
+      this.particles.push({
+        mesh,
+        vx: (Math.random() - 0.5) * 6.0,
+        vy: 3.4 + Math.random() * 5.8,
+        vz: (Math.random() - 0.5) * 5.0,
+        rotSpeed: (Math.random() - 0.5) * 11,
+        gravity: -6.2,
+        life: 1.5 + Math.random() * 0.9,
+      });
+    }
+  }
+
+  _spawnCrashScatter(origin, color = 0xffcf33, count = 20) {
+    const geo = new THREE.DodecahedronGeometry(0.16, 0);
+    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.4 });
+    for (let i = 0; i < count; i++) {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.copy(origin);
+      this.scene.add(mesh);
+      this.particles.push({
+        mesh,
+        vx: (Math.random() - 0.5) * 10,
+        vy: 3.2 + Math.random() * 6.5,
+        vz: (Math.random() - 0.5) * 10,
+        rotSpeed: (Math.random() - 0.5) * 14,
+        gravity: -18,
+        life: 0.85 + Math.random() * 0.5,
+      });
+    }
+  }
+
+  _spawnDustPuff(origin, color = 0xd6bfa2) {
+    const geo = new THREE.SphereGeometry(0.14, 7, 7);
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(origin);
+    this.scene.add(mesh);
+    this.particles.push({
+      mesh,
+      vx: (Math.random() - 0.5) * 1.4,
+      vy: 0.8 + Math.random() * 1.1,
+      vz: 4.5,
+      rotSpeed: 2,
+      gravity: 0.5,
+      life: 0.36,
+      grow: true,
+    });
+  }
+
+  // ==================== SPAWNING ====================
+
+  _spawnWave() {
+    const spawnZ = -108;
+
+    // Guaranteed milestone vehicle perk every 280m
+    if (this.distance >= this.nextMilestoneDist) {
+      this.nextMilestoneDist += 300;
+      const lane = Math.floor(Math.random() * 3);
+      const types = ['gle', 'uber', 'okada'];
+      const chosen = types[Math.floor(Math.random() * types.length)];
+      this._spawnPickup(chosen, lane, spawnZ);
+      this.ui.showToast(`🚗 ${chosen.toUpperCase()} AHEAD!`, 'gold');
+    }
+
+    if (this.activeEvent === 'GO_SLOW') {
+      const openLane = Math.floor(Math.random() * 3);
+      for (let l = 0; l < 3; l++) {
+        if (l === openLane) this._spawnCoinLine(l, spawnZ, 4);
+        else this._spawnObstacle(Math.random() < 0.65 ? 'danfo' : 'keke', l, spawnZ);
+      }
+      return;
+    }
+
+    if (this.activeEvent === 'FRONT_POLICE') {
+      const copLane = Math.floor(Math.random() * 3);
+      this._spawnObstacle('front_police', copLane, spawnZ);
+      const otherLane = (copLane + 1 + Math.floor(Math.random() * 2)) % 3;
+      if (Math.random() < 0.65) this._spawnObstacle('barrier', otherLane, spawnZ - 2);
+      this._spawnCoinLine((copLane + 1) % 3, spawnZ, 3);
+      return;
+    }
+
+    if (this.activeEvent === 'OKADA_RUSH') {
+      const lane = Math.floor(Math.random() * 3);
+      this._spawnObstacle('oncoming_okada', lane, spawnZ - 14);
+      if (this.heatLevel >= 2 && Math.random() < 0.55) {
+        this._spawnObstacle('oncoming_okada', (lane + 1) % 3, spawnZ - 24);
+      }
+      return;
+    }
+
+    if (this.activeEvent === 'HAWKER_CROSS' || this.activeEvent === 'MARKET_BUSTLE') {
+      this._spawnObstacle('crossing_hawker', Math.random() < 0.5 ? 0 : 2, spawnZ);
+      this._spawnCoinLine(1, spawnZ - 4, 4);
+      if (Math.random() < 0.4) this._spawnPickup('suya', Math.floor(Math.random() * 3), spawnZ - 10);
+      return;
+    }
+
+    if (this.activeEvent === 'NAIRA_RAIN') {
+      for (let l = 0; l < 3; l++) {
+        this._spawnCoinLine(l, spawnZ - l * 3, 5, true);
+      }
+      if (Math.random() < 0.45) this._spawnObstacle('barrier', Math.floor(Math.random() * 3), spawnZ - 8);
+      return;
+    }
+
+    if (this.activeEvent === 'SUYA_FEST') {
+      const suyaLane = Math.floor(Math.random() * 3);
+      this._spawnPickup('suya', suyaLane, spawnZ);
+      this._spawnObstacle('suya_stand', (suyaLane + 1) % 3, spawnZ);
+      return;
+    }
+
+    if (this.activeEvent === 'CHECKPOINT') {
+      const vanLane = Math.floor(Math.random() * 3);
+      this._spawnObstacle('patrol_van', vanLane, spawnZ);
+      this._spawnObstacle('front_police', (vanLane + 1) % 3, spawnZ + 2);
+      this._spawnObstacle('barrier', (vanLane + 2) % 3, spawnZ + 2);
+      return;
+    }
+
+    // Standard varied busy Lagos wave
+    const blockCount = this.heatLevel >= 2 && Math.random() < 0.56 ? 2 : 1;
+    const usedLanes = new Set();
+    const pool = ['danfo', 'keke', 'hawker', 'suya_stand', 'barrier', 'overhead', 'gutter', 'front_police'];
+
+    for (let i = 0; i < blockCount; i++) {
+      let l = Math.floor(Math.random() * 3);
+      while (usedLanes.has(l)) l = (l + 1) % 3;
+      usedLanes.add(l);
+
+      let kind = pool[Math.floor(Math.random() * pool.length)];
+      if (kind === 'front_police' && this.heatLevel === 1 && Math.random() < 0.45) kind = 'barrier';
+      this._spawnObstacle(kind, l, spawnZ - i * 2.5);
+    }
+
+    const openLanes = [0, 1, 2].filter((l) => !usedLanes.has(l));
+    if (openLanes.length > 0) {
+      const freeLane = openLanes[Math.floor(Math.random() * openLanes.length)];
+      const roll = Math.random();
+      if (roll < 0.1) {
+        const v = ['gle', 'uber', 'okada'][Math.floor(Math.random() * 3)];
+        this._spawnPickup(v, freeLane, spawnZ);
+      } else if (roll < 0.22) {
+        this._spawnPickup('suya', freeLane, spawnZ);
+      } else if (roll < 0.82) {
+        this._spawnCoinLine(freeLane, spawnZ, 3 + Math.floor(Math.random() * 3));
+      }
+    }
+  }
+
+  _spawnObstacle(kind, lane, z) {
+    let mesh;
+    let height = 1.6;
+    let halfZ = 1.2;
+    let halfX = 0.85;
+    let jumpable = false;
+    let slideable = false;
+    let heavy = false;
+    let extraSpeed = 0;
+    let crossDir = 0;
+    let policeRig = null;
+
+    switch (kind) {
+      case 'danfo':
+        mesh = createDanfo();
+        height = 2.5;
+        halfZ = 2.4;
+        halfX = 1.02;
+        heavy = true;
+        break;
+      case 'patrol_van':
+        mesh = createPolicePatrolVan();
+        height = 2.2;
+        halfZ = 2.25;
+        halfX = 1.0;
+        heavy = true;
+        break;
+      case 'keke':
+        mesh = createKeke();
+        height = 1.9;
+        halfZ = 1.25;
+        halfX = 0.85;
+        heavy = true;
+        break;
+      case 'hawker':
+        mesh = createHawker();
+        height = 2.0;
+        halfZ = 0.65;
+        halfX = 0.65;
+        break;
+      case 'crossing_hawker':
+        mesh = createHawker();
+        height = 2.0;
+        halfZ = 0.65;
+        halfX = 0.65;
+        crossDir = lane === 0 ? 1 : -1;
+        break;
+      case 'suya_stand':
+        mesh = createSuyaStand();
+        height = 1.1;
+        halfZ = 0.6;
+        halfX = 0.85;
+        jumpable = true;
+        break;
+      case 'barrier':
+        mesh = createRoadBarrier();
+        height = 1.0;
+        halfZ = 0.45;
+        halfX = 0.98;
+        jumpable = true;
+        break;
+      case 'gutter':
+        mesh = createOpenGutter();
+        height = 0.45;
+        halfZ = 0.8;
+        halfX = 1.0;
+        jumpable = true;
+        break;
+      case 'overhead':
+        mesh = createOverheadCanopy();
+        height = 2.6;
+        halfZ = 0.5;
+        halfX = 1.05;
+        slideable = true;
+        break;
+      case 'front_police':
+        policeRig = createPoliceCharacter();
+        mesh = policeRig.root;
+        mesh.rotation.y = 0;
+        height = 1.9;
+        halfZ = 0.65;
+        halfX = 0.72;
+        jumpable = true;
+        heavy = true;
+        extraSpeed = 3.8;
+        this.sfx.playAlert();
+        break;
+      case 'oncoming_okada':
+        mesh = createOkada(true);
+        mesh.rotation.y = Math.PI;
+        height = 1.6;
+        halfZ = 1.05;
+        halfX = 0.62;
+        heavy = true;
+        extraSpeed = 16.5;
+        break;
+      default:
+        mesh = createRoadBarrier();
+        jumpable = true;
+    }
+
+    mesh.position.set(LANE_X[lane], 0, z);
+    this.scene.add(mesh);
+    this.obstacles.push({
+      kind,
+      mesh,
+      lane,
+      z,
+      height,
+      halfZ,
+      halfX,
+      jumpable,
+      slideable,
+      heavy,
+      extraSpeed,
+      crossDir,
+      policeRig,
+      hit: false,
+    });
+  }
+
+  _spawnCoinLine(lane, startZ, count, bigNotes = false) {
+    for (let i = 0; i < count; i++) {
+      const isNote = bigNotes || Math.random() < 0.24;
+      const mesh = createNairaCoin(isNote);
+      mesh.position.set(LANE_X[lane], 1.08, startZ - i * 2.1);
+      this.scene.add(mesh);
+      this.pickups.push({
+        type: isNote ? 'note' : 'coin',
+        mesh,
+        z: startZ - i * 2.1,
+        x: LANE_X[lane],
+        collected: false,
+      });
+    }
+  }
+
+  _spawnPickup(type, lane, z) {
+    const mesh = type === 'suya' ? createSuyaPickup() : createVehiclePickup(type);
+    mesh.position.set(LANE_X[lane], type === 'suya' ? 1.18 : 0.1, z);
+    this.scene.add(mesh);
+    this.pickups.push({
+      type,
+      mesh,
+      z,
+      x: LANE_X[lane],
+      collected: false,
+    });
+  }
+
+  _spawnShortcutGate() {
+    if (this.activeShortcut) return;
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const mesh = createShortcutGate(side);
+    mesh.position.set(side * 4.75, 0, -108);
+    this.scene.add(mesh);
+    this.activeShortcut = { mesh, side, z: -108, triggered: false };
+  }
+
+  // ==================== PERKS, SHORTCUTS & EVENTS ====================
+
+  _activatePerk(type) {
+    this._endPerk();
+    this.activePerk = type;
+    this.perksUsed++;
+
+    if (type === 'gle') {
+      this.perkDuration = 7.5;
+      this.perkTimer = 7.5;
+      this.thief.root.visible = false;
+      this.vehicleMeshes.gle.visible = true;
+      this.policeDist = Math.min(18, this.policeDist + 10);
+      this.ui.showPerk('MERCEDES-BENZ GLE', 'INVINCIBLE SMASH');
+      this.ui.setVignette('boost');
+      this.ui.setSpeedLines(true);
+      this.ui.showToast('🖤 GLE BENZ! ZOOMING OFF!', 'gold');
+      this.sfx.playVehicleStart('gle');
+      this.sfx.setVehicleEngine('gle');
+      this.sfx.playVoice('gle_boost', true);
+    } else if (type === 'uber') {
+      this.perkDuration = 6.5;
+      this.perkTimer = 6.5;
+      this.uberShield = true;
+      this.thief.root.visible = false;
+      this.vehicleMeshes.uber.visible = true;
+      this.policeDist = Math.min(16, this.policeDist + 8);
+      this.ui.showPerk('LAGOS UBER', 'SHIELDED RIDE');
+      this.ui.setVignette('boost');
+      this.ui.setSpeedLines(true);
+      this.ui.showToast('🚖 UBER PICKUP! CRUISING!', 'green');
+      this.sfx.playVehicleStart('uber');
+      this.sfx.setVehicleEngine('uber');
+      this.sfx.playVoice('uber_boost', true);
+    } else if (type === 'okada') {
+      this.perkDuration = 6.5;
+      this.perkTimer = 6.5;
+      this.thief.root.visible = true;
+      this.vehicleMeshes.okada.visible = true;
+      this.policeDist = Math.min(15, this.policeDist + 7);
+      this.ui.showPerk('OKADA POWER BIKE', 'TURBO WEAVE');
+      this.ui.setVignette('boost');
+      this.ui.setSpeedLines(true);
+      this.ui.showToast('🏍️ OKADA BIKE! FAST WEAVE!', 'orange');
+      this.sfx.playVehicleStart('okada');
+      this.sfx.setVehicleEngine('okada');
+      this.sfx.playVoice('okada_boost', true);
+    } else if (type === 'suya') {
+      this.perkDuration = 4.5;
+      this.perkTimer = 4.5;
+      this.naira += 300;
+      this.policeDist = Math.min(14, this.policeDist + 3.5);
+      this.ui.showPerk('SPICY LAGOS SUYA', 'PEPPER BOOST');
+      this.ui.setVignette('suya');
+      this.ui.setSpeedLines(true);
+      this.ui.showToast('🔥 EAT SUYA! +₦300 BOOST!', 'orange');
+      this.sfx.playSuyaEat();
+      this.sfx.playVoice('buy_suya', false);
+    }
+  }
+
+  _endPerk() {
+    this.activePerk = null;
+    this.perkTimer = 0;
+    this.uberShield = false;
+    this.sfx.setVehicleEngine(null);
+    this.thief.root.visible = true;
+    Object.values(this.vehicleMeshes).forEach((m) => (m.visible = false));
+    this.ui.hidePerk();
+    this.ui.setSpeedLines(false);
+    this.ui.setVignette('');
+  }
+
+  _triggerShortcut(sc) {
+    sc.triggered = true;
+    this.ui.hideShortcutPrompt();
+    const isLucky = Math.random() < 0.6;
+    this.sfx.playShortcut(isLucky);
+
+    if (isLucky) {
+      this.distance += 120;
+      this.naira += 1000;
+      this.policeDist = Math.min(17, this.policeDist + 9);
+      this._spawnMoneyBurst(new THREE.Vector3(this.playerX, 1.8, 0), 34);
+      this.obstacles.forEach((o) => {
+        if (o.z > -40) {
+          o.hit = true;
+          o.mesh.visible = false;
+        }
+      });
+      this.sfx.playVoice('shortcut_lucky', true);
+      this.ui.showEventBanner('LUCKY LAGOS SHORTCUT!', '+120m & +₦1,000 — Police left behind!', 'good');
+    } else {
+      this._triggerShake(0.45, 0.45);
+      this.policeDist = Math.max(1.85, this.policeDist - 4.5);
+      this._spawnCrashScatter(new THREE.Vector3(this.playerX, 1.2, 0), 0xff4444, 20);
+      this.sfx.playVoice('shortcut_deadend', true);
+      this.ui.showEventBanner('DEAD END! NO ROAD!', 'Blocked alley — Police closing in fast!', 'danger');
+    }
+  }
+
+  _triggerRandomEvent() {
+    const ev = RANDOM_EVENTS[Math.floor(Math.random() * RANDOM_EVENTS.length)];
+    this.activeEvent = ev.id;
+    this.activeEventTimer = ev.id === 'LAGOS_RAIN' || ev.id === 'NEPA_BLACKOUT' ? 12.5 : 8.5;
+
+    if (ev.id === 'LAGOS_RAIN') {
+      this.isRaining = true;
+      this.rainPoints.visible = true;
+      this.sfx.setRain(true);
+      this.sfx.playThunder();
+      this.lightningFlash = 0.85;
+    } else if (ev.id === 'NEPA_BLACKOUT') {
+      this.isBlackout = true;
+      this.sfx.playPowerOutage(false);
+    } else if (ev.id === 'GO_SLOW') {
+      this.sfx.playDanfoHorn();
+    } else if (ev.id === 'FRONT_POLICE' || ev.id === 'CHECKPOINT') {
+      this.sfx.playPoliceWhistle(0.45);
+    } else {
+      this.sfx.playAlert();
+    }
+
+    if (ev.voice) {
+      this.sfx.playVoice(ev.voice, true);
+    }
+    this.ui.showEventBanner(ev.title, ev.sub, ev.type);
+  }
+
+  _triggerShake(duration, intensity) {
+    this.shakeTime = Math.max(this.shakeTime, duration);
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+  }
+
+  // ==================== COLLISION & BUSTED ====================
+
+  _handleObstacleHit(obs) {
+    obs.hit = true;
+
+    if (this.activePerk === 'gle') {
+      this.sfx.playCrash(false);
+      this._triggerShake(0.22, 0.28);
+      this._spawnCrashScatter(obs.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xffcf33, 18);
+      obs.mesh.visible = false;
+      this.naira += 250;
+      this.ui.showToast('💥 GLE SMASH! +₦250', 'gold');
+      return;
+    }
+
+    if (this.activePerk === 'uber' && this.uberShield) {
+      this.uberShield = false;
+      this.sfx.playCrash(false);
+      this._triggerShake(0.28, 0.32);
+      this._spawnCrashScatter(obs.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), 0x38bdf8, 18);
+      obs.mesh.visible = false;
+      this._endPerk();
+      this.ui.showToast('🛡️ UBER SAVED YOU! KEEP RUNNING!', 'green');
+      return;
+    }
+
+    if (obs.heavy || this.policeDist <= 2.35) {
+      let reason = 'Caught by the Lagos Patrol!';
+      if (obs.kind === 'front_police') reason = 'Ambushed by a policeman in front!';
+      else if (obs.kind === 'patrol_van') reason = 'Blocked by the Lagos Police Patrol Van!';
+      else if (obs.kind === 'danfo') reason = 'Smashed straight into a yellow Danfo!';
+      else if (obs.kind === 'keke') reason = 'Crashed into a Keke Napep!';
+      else if (obs.kind === 'oncoming_okada') reason = 'Clipped by an oncoming Okada bike!';
+      else if (obs.kind === 'hawker' || obs.kind === 'crossing_hawker')
+        reason = 'Crashed into a street hawker — police caught up!';
+      else if (obs.kind === 'suya_stand') reason = 'Tripped on a hot Suya grill — busted!';
+      this._gameOver(reason);
+      return;
+    }
+
+    // Light stumble!
+    this.sfx.playCrash(false);
+    this._triggerShake(0.32, 0.36);
+    const scatterColor =
+      obs.kind === 'hawker' || obs.kind === 'crossing_hawker'
+        ? 0x38bdf8
+        : obs.kind === 'suya_stand'
+        ? 0xff5a1f
+        : 0xffc800;
+    this._spawnCrashScatter(obs.mesh.position.clone().add(new THREE.Vector3(0, 1.2, 0)), scatterColor, 20);
+    obs.mesh.visible = false;
+
+    this.policeDist = 1.75;
+    this.sfx.playPoliceWhistle(0.45);
+    if (obs.kind === 'hawker' || obs.kind === 'crossing_hawker') {
+      this.sfx.playVoice('hawker_crash', true);
+      this.ui.showToast('💥 CRASHED HAWKER! POLICE CLOSE!', 'red');
+    } else if (obs.kind === 'suya_stand') {
+      this.ui.showToast('🔥 HIT SUYA STAND! WATCH OUT!', 'red');
+    } else {
+      this.sfx.playVoice('catch_am_chase', true);
+      this.ui.showToast('⚠️ STUMBLED! POLICE RIGHT BEHIND!', 'red');
+    }
+  }
+
+  _gameOver(reason) {
+    this.state = 'GAMEOVER';
+    this.sfx.playBusted();
+    this._triggerShake(0.52, 0.58);
+    this._spawnCrashScatter(new THREE.Vector3(this.playerX, 1.1, 0), 0xff3b3b, 26);
+
+    this.police.root.position.set(this.playerX + 0.5, 0, 1.1);
+
+    const finalDist = Math.floor(this.distance);
+    let isNewRecord = false;
+    if (finalDist > this.bestDist) {
+      this.bestDist = finalDist;
+      localStorage.setItem('pat_best_dist', String(this.bestDist));
+      isNewRecord = true;
+    }
+    if (this.naira > this.bestNaira) {
+      this.bestNaira = this.naira;
+      localStorage.setItem('pat_best_naira', String(this.bestNaira));
+    }
+
+    this.ui.updateBestScores(this.bestDist, this.bestNaira);
+    this.ui.showGameOver({
+      distance: finalDist,
+      naira: this.naira,
+      bestDist: this.bestDist,
+      perksUsed: this.perksUsed,
+      reason,
+      isNewRecord,
+    });
+  }
+
+  // ==================== UPDATE LOOP ====================
+
+  _updateIntro(dt) {
+    this.introTimer += dt;
+    const t = this.introTimer;
+
+    if (t < 0.85) {
+      this.thief.rightArm.shoulder.rotation.x = -0.85 + Math.sin(t * 36) * 0.14;
+      this.thief.leftArm.shoulder.rotation.x = -0.82 + Math.cos(t * 32) * 0.12;
+      if (Math.floor(t * 9) > this.introStage) {
+        this.introStage = Math.floor(t * 9);
+        this.sfx.playLaptopClick();
+      }
+      this.camera.position.lerp(new THREE.Vector3(1.12, 1.85, 2.5), dt * 4);
+      this.camera.lookAt(0, 1.38, 0.15);
+      return;
+    }
+
+    if (this.introStage < 20) {
+      this.introStage = 20;
+      this._spawnMoneyBurst(new THREE.Vector3(0, 1.5, 0.45), 42);
+      this.sfx.playMoneyBurst();
+      this.ui.showIntroCaption('💸 CREDIT ALERT! ₦1,500,000!');
+    }
+
+    if (t < 1.55) {
+      this.thief.headGroup.rotation.x = -0.22;
+      this.camera.position.lerp(new THREE.Vector3(0.4, 2.15, 3.7), dt * 3.5);
+      this.camera.lookAt(0, 1.52, 0);
+      return;
+    }
+
+    // Policeman storms into frame shouting "CATCH 'AM! CATCH 'AM! CATCH 'AM! CATCH 'AM!"
+    if (this.introStage < 30) {
+      this.introStage = 30;
+      this.police.root.visible = true;
+      this.police.root.position.set(-4.2, 0, 1.6);
+      this.police.root.rotation.y = Math.PI / 2;
+      this.sfx.playPoliceWhistle(0.55);
+      this.sfx.playVoice('catch_am_intro', true);
+      this.ui.showIntroCaption("🚨 CATCH 'AM! CATCH 'AM! CATCH 'AM!");
+    }
+
+    if (t < 2.75) {
+      const p = (t - 1.55) / 1.2;
+      this.police.root.position.x = THREE.MathUtils.lerp(-4.2, -0.35, Math.min(1, p * 1.1));
+      this.police.root.position.z = THREE.MathUtils.lerp(1.6, 3.2, p);
+      this.police.root.rotation.y = THREE.MathUtils.lerp(Math.PI / 2, Math.PI, p);
+      this._animatePolice(dt, 14);
+
+      this.thief.root.rotation.y = THREE.MathUtils.lerp(0, Math.PI, Math.min(1, p * 1.4));
+      this.thief.laptop.position.lerp(new THREE.Vector3(-0.32, 1.15, 0.08), dt * 6);
+      this.thief.laptop.scale.lerp(new THREE.Vector3(0.75, 0.75, 0.75), dt * 6);
+      this._animateThief(dt, 10);
+
+      this.camera.position.lerp(new THREE.Vector3(0, 5.4, 8.7), dt * 3.2);
+      this.camera.lookAt(0, 1.35, -9.5);
+      return;
+    }
+
+    this.thief.root.rotation.y = Math.PI;
+    this.thief.laptop.position.set(-0.32, 1.15, 0.08);
+    this.thief.laptop.rotation.set(0.1, Math.PI / 2, 0.25);
+    this.thief.laptop.scale.setScalar(0.75);
+    this.police.root.rotation.y = Math.PI;
+    this.policeDist = 3.2;
+    this.state = 'PLAYING';
+    this.sfx.setCityAmbience(true);
+    this.ui.enterGameplayUI();
+  }
+
+  _updatePlaying(dt) {
+    // 1. Gradual difficulty scaling
+    this.baseSpeed = Math.min(46, 19.5 + this.distance * 0.014);
+    let perkSpeedBonus = 0;
+    if (this.activePerk === 'gle') perkSpeedBonus = 14.5;
+    else if (this.activePerk === 'okada') perkSpeedBonus = 11.5;
+    else if (this.activePerk === 'uber') perkSpeedBonus = 8.8;
+    else if (this.activePerk === 'suya') perkSpeedBonus = 7.8;
+
+    this.currentSpeed = this.baseSpeed + perkSpeedBonus;
+    const dz = this.currentSpeed * dt;
+    this.distance += dz * 0.62;
+
+    const newHeat = Math.min(5, 1 + Math.floor(this.distance / 240));
+    if (newHeat !== this.heatLevel) {
+      this.heatLevel = newHeat;
+      this.ui.setHeat(this.heatLevel);
+    }
+
+    const zIdx = Math.floor(this.distance / 220) % LAGOS_ZONES.length;
+    if (zIdx !== this.zoneIndex) {
+      this.zoneIndex = zIdx;
+      this.ui.setZone(LAGOS_ZONES[zIdx]);
+    }
+
+    if (this.activePerk) {
+      this.perkTimer -= dt;
+      this.ui.updatePerkProgress(Math.max(0, this.perkTimer / this.perkDuration));
+      if (this.perkTimer <= 0) this._endPerk();
+    }
+
+    if (this.coinComboTimer > 0) {
+      this.coinComboTimer -= dt;
+      if (this.coinComboTimer <= 0) this.coinCombo = 0;
+    }
+
+    // Periodic ambient Lagos Danfo horns (busy street audio, NO music!)
+    this.hornTimer -= dt;
+    if (this.hornTimer <= 0) {
+      this.sfx.playDanfoHorn();
+      this.hornTimer = 6.5 + Math.random() * 8;
+    }
+
+    // 2. Player movement, jump, slide & footstep dust puffs
+    const targetX = LANE_X[this.lane];
+    const laneSnap = this.activePerk === 'okada' ? 19 : 13.5;
+    const prevX = this.playerX;
+    this.playerX = THREE.MathUtils.lerp(this.playerX, targetX, Math.min(1, dt * laneSnap));
+    const lateralVel = (this.playerX - prevX) / Math.max(dt, 0.001);
+
+    if (this.jumpBuffer > 0) this.jumpBuffer -= dt;
+
+    if (!this.isGrounded) {
+      this.playerVy -= 38 * dt;
+      this.playerY += this.playerVy * dt;
+      if (this.playerY <= 0) {
+        this.playerY = 0;
+        this.playerVy = 0;
+        this.isGrounded = true;
+        this._spawnDustPuff(new THREE.Vector3(this.playerX, 0.15, 0.2));
+        if (this.jumpBuffer > 0) this._doJump();
+      }
+    }
+
+    if (this.isSliding) {
+      this.slideTimer -= dt;
+      if (this.slideTimer <= 0) this.isSliding = false;
+    }
+
+    this.playerGroup.position.set(this.playerX, this.playerY, 0);
+    const leanFactor = this.activePerk === 'okada' ? -0.048 : -0.022;
+    this.playerGroup.rotation.z = THREE.MathUtils.clamp(lateralVel * leanFactor, -0.38, 0.38);
+
+    // Running dust / vehicle exhaust puffs
+    this.dustTimer -= dt;
+    if (this.dustTimer <= 0 && this.isGrounded) {
+      this.dustTimer = this.activePerk ? 0.07 : 0.16;
+      const puffColor =
+        this.activePerk === 'suya' ? 0xff7b24 : this.activePerk ? 0xdddddd : 0xd8c3a5;
+      this._spawnDustPuff(new THREE.Vector3(this.playerX, 0.15, this.activePerk ? 1.8 : 0.3), puffColor);
+    }
+
+    if (this.activePerk === 'gle' || this.activePerk === 'uber') {
+      const wheels = this.vehicleMeshes[this.activePerk].userData.wheels || [];
+      wheels.forEach((w) => (w.rotation.x -= dt * this.currentSpeed * 0.9));
+    } else if (this.activePerk === 'okada') {
+      const wheels = this.vehicleMeshes.okada.userData.wheels || [];
+      wheels.forEach((w) => (w.rotation.x -= dt * this.currentSpeed * 1.1));
+      this.thief.bodyPivot.position.y = 0.25;
+      this.thief.bodyPivot.scale.set(1, 1, 1);
+    } else {
+      this._animateThief(dt, this.currentSpeed * 0.45);
+      if (this.isGrounded && !this.isSliding) {
+        this.footstepTimer -= dt;
+        if (this.footstepTimer <= 0) {
+          this.sfx.playFootstep(this.currentSpeed > 28);
+          this.footstepTimer = Math.max(0.16, 4.5 / this.currentSpeed);
+        }
+      }
+    }
+
+    // 3. Chasing Police logic + Periodic "Catch 'am!" shout + Red/Blue Siren Strobe Light!
+    if (!this.activePerk) {
+      const targetPoliceDist = Math.max(2.1, 3.4 - this.heatLevel * 0.24);
+      const creepRate = this.policeDist < 2.3 ? 0.14 : 0.45 + this.heatLevel * 0.1;
+      if (this.policeDist > targetPoliceDist) {
+        this.policeDist = Math.max(targetPoliceDist, this.policeDist - creepRate * dt);
+      } else {
+        this.policeDist = Math.min(targetPoliceDist, this.policeDist + 0.16 * dt);
+      }
+    }
+    this.policeX = THREE.MathUtils.lerp(this.policeX, this.playerX, Math.min(1, dt * 6.5));
+    this.police.root.position.set(this.policeX, 0, this.policeDist);
+    this._animatePolice(dt, this.currentSpeed * 0.48);
+
+    const isDanger = this.policeDist <= 2.35 && !this.activePerk;
+    this.ui.setPoliceWarning(isDanger);
+    if (!this.activePerk) {
+      this.ui.setVignette(isDanger ? 'danger' : '');
+    }
+
+    // Periodic chasing policeman shouting "Catch 'am!"
+    this.policeShoutTimer -= dt;
+    if (this.policeShoutTimer <= 0 && !this.activePerk) {
+      this.sfx.playVoice('catch_am_chase', false);
+      this.policeShoutTimer = 11 + Math.random() * 8;
+    }
+
+    // Dynamic red/blue siren point light when police is close or during NEPA Blackout!
+    const showSiren = isDanger || this.isBlackout;
+    this.policeSirenLight.intensity = showSiren ? 3.5 : 0;
+    this.policeSirenLight.color.setHex(Math.floor(this.elapsed * 9) % 2 === 0 ? 0xff2222 : 0x2277ff);
+    this.policeSirenLight.position.set(this.policeX, 2.2, this.policeDist);
+
+    // 4. Scroll PBR Road, Curbs, Sidewalks, Busy Scenery, Gantries & Stall Proximity Shouts!
+    this.roadTexture.offset.y += dz * 0.092;
+    this.roadBump.offset.y += dz * 0.184;
+    this.curbTexture.offset.x -= dz * 0.25;
+    this.sidewalkTexture.offset.y += dz * 0.15;
+
+    for (const sc of this.scenery) {
+      sc.position.z += dz;
+      if (sc.position.z > 20) {
+        sc.position.z -= 168;
+      }
+    }
+
+    for (const gantry of this.gantries) {
+      gantry.position.z += dz;
+      if (gantry.position.z > 18) gantry.position.z -= 168;
+    }
+
+    // Animate waving sidewalk crowd & trigger authentic Nigerian stall shouts as you pass!
+    for (const person of this.bystanders) {
+      if (person.userData.waveArm) {
+        person.userData.waveArm.rotation.z =
+          -2.4 + Math.sin(this.elapsed * 7 + person.userData.phase) * 0.45;
+      }
+    }
+
+    for (const st of this.stalls) {
+      const worldZ = st.parentRow.position.z + st.mesh.position.z;
+      if (worldZ < -30) st.spoken = false;
+      if (!st.spoken && worldZ > -10 && worldZ < 2) {
+        st.spoken = true;
+        if (Math.random() < 0.42) {
+          this.sfx.playVoice(st.voiceKey, false);
+        }
+      }
+      // Rising glowing smoke / embers from roadside Suya & Bole stalls!
+      if ((st.kind === 'suya' || st.kind === 'bole') && worldZ > -45 && worldZ < 6 && Math.random() < 0.09) {
+        const wp = new THREE.Vector3();
+        st.mesh.getWorldPosition(wp);
+        this._spawnDustPuff(new THREE.Vector3(wp.x, 1.45, wp.z), 0xe2e8f0);
+      }
+    }
+
+    // 5. Random Events, Rain, Lightning & NEPA Blackout Lighting!
+    if (this.activeEvent) {
+      this.activeEventTimer -= dt;
+      if (this.activeEventTimer <= 0) {
+        if (this.activeEvent === 'LAGOS_RAIN') {
+          this.isRaining = false;
+          this.rainPoints.visible = false;
+          this.sfx.setRain(false);
+        } else if (this.activeEvent === 'NEPA_BLACKOUT') {
+          this.isBlackout = false;
+          this.sfx.playPowerOutage(true);
+          this.sfx.playVoice('nepa_on', true);
+          this.ui.showEventBanner('UP NEPA!! ⚡', 'Light is back in Lagos!', 'good');
+        }
+        this.activeEvent = null;
+      }
+    } else {
+      this.eventTimer -= dt;
+      if (this.eventTimer <= 0) {
+        this._triggerRandomEvent();
+        this.eventTimer = Math.max(7.5, 13.5 - this.heatLevel * 1.0) + Math.random() * 3.5;
+      }
+    }
+
+    // Dynamic Sky, Fog, Wet Reflective Asphalt & NEPA Blackout lighting transitions
+    const skyU = this.skyDome.userData.uniforms;
+    skyU.uTime.value = this.elapsed;
+    skyU.uRainMix.value = THREE.MathUtils.lerp(skyU.uRainMix.value, this.isRaining ? 1.0 : 0.0, dt * 2.0);
+    skyU.uNightMix.value = THREE.MathUtils.lerp(skyU.uNightMix.value, this.isBlackout ? 1.0 : 0.0, dt * 2.5);
+
+    const targetFog = this.isBlackout ? this.nightFog : this.isRaining ? this.rainFog : this.sunnyFog;
+    this.scene.fog.color.lerp(targetFog, dt * 2.0);
+
+    // Asphalt turns slick & glossy reflective during Lagos Rain!
+    const targetRoughness = this.isRaining ? 0.18 : 0.84;
+    this.roadMat.roughness = THREE.MathUtils.lerp(this.roadMat.roughness, targetRoughness, dt * 1.6);
+
+    // Sun & Neon Building Emissive during NEPA Blackout / Lightning!
+    if (this.isRaining) {
+      this.lightningTimer -= dt;
+      if (this.lightningTimer <= 0) {
+        this.lightningFlash = 1.0;
+        this.sfx.playThunder();
+        this.lightningTimer = 4.5 + Math.random() * 5;
+      }
+    }
+    this.lightningFlash = Math.max(0, this.lightningFlash - dt * 3.2);
+
+    const targetSun = this.isBlackout ? 0.22 : this.isRaining ? 0.68 : 1.48;
+    this.sunLight.intensity = THREE.MathUtils.lerp(this.sunLight.intensity, targetSun, dt * 2.5) + this.lightningFlash * 3.5;
+    this.hemiLight.intensity = THREE.MathUtils.lerp(this.hemiLight.intensity, this.isBlackout ? 0.3 : 0.88, dt * 2.5);
+    this.playerGlowLight.intensity = THREE.MathUtils.lerp(this.playerGlowLight.intensity, this.isBlackout ? 4.2 : 0.0, dt * 3.0);
+    this.playerGlowLight.position.set(this.playerX, 1.7, -1.6);
+    setBuildingEmissiveIntensity(this.isBlackout ? 1.4 : 0.25);
+
+    if (this.isRaining) {
+      const pos = this.rainPoints.geometry.attributes.position.array;
+      for (let i = 0; i < pos.length; i += 3) {
+        pos[i + 1] -= 30 * dt;
+        pos[i + 2] += dz * 0.65;
+        if (pos[i + 1] < 0) pos[i + 1] = 18;
+        if (pos[i + 2] > 12) pos[i + 2] = -32;
+      }
+      this.rainPoints.geometry.attributes.position.needsUpdate = true;
+    }
+
+    // 6. Shortcut gate spawning & prompt
+    this.shortcutTimer -= dt;
+    if (this.shortcutTimer <= 0 && !this.activeShortcut) {
+      this._spawnShortcutGate();
+      this.shortcutTimer = 24 + Math.random() * 14;
+    }
+
+    if (this.activeShortcut) {
+      this.activeShortcut.z += dz;
+      this.activeShortcut.mesh.position.z = this.activeShortcut.z;
+      if (!this.activeShortcut.triggered && this.activeShortcut.z > -38 && this.activeShortcut.z < 3) {
+        this.ui.showShortcutPrompt(this.activeShortcut.side);
+      } else {
+        this.ui.hideShortcutPrompt();
+      }
+      if (this.activeShortcut.z > 12) {
+        this.scene.remove(this.activeShortcut.mesh);
+        this.activeShortcut = null;
+        this.ui.hideShortcutPrompt();
+      }
+    }
+
+    // 7. Spawn obstacles & pickups
+    this.spawnTimer -= dt;
+    if (this.spawnTimer <= 0) {
+      this._spawnWave();
+      const baseInterval = Math.max(0.44, 1.12 - this.heatLevel * 0.11);
+      this.spawnTimer = baseInterval * (22 / this.currentSpeed) + Math.random() * 0.16;
+    }
+
+    // 8. Update obstacles & collisions
+    const playerHalfX = this.activePerk === 'gle' ? 0.95 : 0.45;
+    for (let i = this.obstacles.length - 1; i >= 0; i--) {
+      const o = this.obstacles[i];
+      o.z += (this.currentSpeed + o.extraSpeed) * dt;
+      o.mesh.position.z = o.z;
+
+      if (o.crossDir !== 0 && o.z > -55) {
+        o.mesh.position.x += o.crossDir * 2.8 * dt;
+        if (Math.abs(o.mesh.position.x) > 3.2) o.crossDir *= -1;
+      }
+
+      if (o.policeRig) {
+        o.policeRig.rightArm.shoulder.rotation.x = -1.9 + Math.sin(this.distance * 0.9) * 0.55;
+      }
+
+      // Flashing police patrol van roof sirens!
+      if (o.mesh.userData.sirens) {
+        const blink = Math.floor(this.elapsed * 10) % 2 === 0;
+        o.mesh.userData.sirens.red.visible = blink;
+        o.mesh.userData.sirens.blue.visible = !blink;
+      }
+
+      // Flashing Danfo hazard lights!
+      if (o.mesh.userData.hazards) {
+        const hzOn = Math.floor(this.elapsed * 4) % 2 === 0;
+        o.mesh.userData.hazards.forEach((h) => (h.visible = hzOn));
+      }
+
+      if (!o.hit && Math.abs(o.z) < o.halfZ + 0.55) {
+        const dx = Math.abs(o.mesh.position.x - this.playerX);
+        if (dx < o.halfX + playerHalfX) {
+          const clearedByJump = o.jumpable && this.playerY > 1.05;
+          const clearedBySlide = o.slideable && this.isSliding;
+          if (!clearedByJump && !clearedBySlide) {
+            this._handleObstacleHit(o);
+            if (this.state !== 'PLAYING') return;
+          }
+        }
+      }
+
+      if (o.z > 16) {
+        this.scene.remove(o.mesh);
+        this.obstacles.splice(i, 1);
+      }
+    }
+
+    // 9. Update pickups
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const p = this.pickups[i];
+      p.z += dz;
+      p.mesh.position.z = p.z;
+      p.mesh.rotation.y += dt * 3.4;
+
+      if (!p.collected && Math.abs(p.z) < 1.25 && Math.abs(p.x - this.playerX) < 1.15) {
+        p.collected = true;
+        this.scene.remove(p.mesh);
+        this.pickups.splice(i, 1);
+
+        if (p.type === 'coin' || p.type === 'note') {
+          const val = p.type === 'note' ? 200 : 50;
+          this.naira += val;
+          this.coinCombo++;
+          this.coinComboTimer = 1.2;
+          this.sfx.playCoin(this.coinCombo);
+        } else {
+          this._activatePerk(p.type);
+        }
+        continue;
+      }
+
+      if (p.z > 14) {
+        this.scene.remove(p.mesh);
+        this.pickups.splice(i, 1);
+      }
+    }
+
+    // 10. Dynamic Camera Follow + FOV Punch + Shake
+    const targetFov = this.activePerk ? 68 : 58 + (this.currentSpeed - 19.5) * 0.24;
+    this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, dt * 5);
+    this.camera.updateProjectionMatrix();
+
+    let camX = this.playerX * 0.45;
+    let camY = 5.4 + this.playerY * 0.28;
+    let camZ = this.activePerk === 'gle' ? 9.6 : 8.7;
+
+    if (this.shakeTime > 0) {
+      this.shakeTime -= dt;
+      camX += (Math.random() - 0.5) * this.shakeIntensity;
+      camY += (Math.random() - 0.5) * this.shakeIntensity;
+    }
+
+    this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, dt * 9));
+    this.camera.lookAt(this.playerX * 0.35, 1.35 + this.playerY * 0.2, -9.5);
+
+    this.ui.updateStats(Math.floor(this.distance), this.naira);
+  }
+
+  _animateThief(dt, rate) {
+    this.runCycle += dt * rate;
+    const s = Math.sin(this.runCycle);
+
+    if (this.isSliding) {
+      this.thief.bodyPivot.scale.set(1, 0.52, 1);
+      this.thief.bodyPivot.position.y = -0.15;
+      return;
+    }
+
+    this.thief.bodyPivot.scale.set(1, 1, 1);
+    if (!this.isGrounded) {
+      this.thief.bodyPivot.position.y = 0;
+      this.thief.leftLeg.hip.rotation.x = -0.7;
+      this.thief.rightLeg.hip.rotation.x = 0.5;
+      this.thief.rightArm.shoulder.rotation.x = -1.1;
+      this.thief.leftArm.shoulder.rotation.x = -0.4;
+      return;
+    }
+
+    this.thief.bodyPivot.position.y = Math.abs(s) * 0.12;
+    this.thief.leftLeg.hip.rotation.x = s * 0.92;
+    this.thief.rightLeg.hip.rotation.x = -s * 0.92;
+    this.thief.leftLeg.knee.rotation.x = Math.max(0, -s * 0.85);
+    this.thief.rightLeg.knee.rotation.x = Math.max(0, s * 0.85);
+
+    this.thief.rightArm.shoulder.rotation.x = s * 0.85;
+    this.thief.leftArm.shoulder.rotation.x = -0.35 + s * 0.15;
+  }
+
+  _animatePolice(dt, rate) {
+    this.policeCycle += dt * rate;
+    const s = Math.sin(this.policeCycle);
+    this.police.bodyPivot.position.y = Math.abs(s) * 0.12;
+    this.police.leftLeg.hip.rotation.x = s * 0.95;
+    this.police.rightLeg.hip.rotation.x = -s * 0.95;
+    this.police.leftLeg.knee.rotation.x = Math.max(0, -s * 0.85);
+    this.police.rightLeg.knee.rotation.x = Math.max(0, s * 0.85);
+    this.police.leftArm.shoulder.rotation.x = -s * 0.85;
+    this.police.rightArm.shoulder.rotation.x = -1.75 + Math.sin(this.policeCycle * 1.1) * 0.48;
+  }
+
+  _updateParticles(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const pt = this.particles[i];
+      pt.life -= dt;
+      pt.vy += pt.gravity * dt;
+      pt.mesh.position.x += pt.vx * dt;
+      pt.mesh.position.y += pt.vy * dt;
+      pt.mesh.position.z += pt.vz * dt;
+      pt.mesh.rotation.x += pt.rotSpeed * dt;
+      pt.mesh.rotation.y += pt.rotSpeed * 0.7 * dt;
+      if (pt.grow) {
+        pt.mesh.scale.multiplyScalar(1 + dt * 2.5);
+      }
+      if (pt.life <= 0) {
+        this.scene.remove(pt.mesh);
+        this.particles.splice(i, 1);
+      }
+    }
+  }
+
+  _animate() {
+    requestAnimationFrame(() => this._animate());
+    const dt = Math.min(this.clock.getDelta(), 0.05);
+    this.elapsed += dt;
+
+    if (this.state === 'IDLE') {
+      const t = this.elapsed * 2;
+      this.skyDome.userData.uniforms.uTime.value = this.elapsed;
+      this.thief.bodyPivot.position.y = Math.sin(t) * 0.03;
+      this.thief.rightArm.shoulder.rotation.x = -0.78 + Math.sin(t * 3) * 0.06;
+      this.thief.leftArm.shoulder.rotation.x = -0.78;
+      this.camera.position.x = Math.sin(t * 0.4) * 0.55 + 1.3;
+      this.camera.lookAt(0, 1.38, 0.15);
+    } else if (this.state === 'INTRO') {
+      this._updateIntro(dt);
+    } else if (this.state === 'PLAYING') {
+      this._updatePlaying(dt);
+    }
+
+    if (this.state !== 'PAUSED') {
+      this._updateParticles(dt);
+    }
+
+    this.composer.render();
+  }
+}

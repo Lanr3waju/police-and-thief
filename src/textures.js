@@ -1,0 +1,507 @@
+import * as THREE from 'three';
+
+/**
+ * High-detail procedural Lagos Asphalt Road PBR Textures (Diffuse + Roughness/Bump)
+ */
+export function createAsphaltTextures() {
+  const w = 512;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  // Rich weathered Lagos tarmac
+  ctx.fillStyle = '#23262c';
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle darker tire-wear tracks in the 3 lanes
+  const laneCenters = [w * 0.21, w * 0.5, w * 0.79];
+  laneCenters.forEach((cx) => {
+    const grad = ctx.createLinearGradient(cx - 52, 0, cx + 52, 0);
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(0.28, 'rgba(8,10,14,0.34)');
+    grad.addColorStop(0.5, 'rgba(42,46,54,0.12)');
+    grad.addColorStop(0.72, 'rgba(8,10,14,0.34)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(cx - 52, 0, 104, h);
+  });
+
+  // Fine asphalt stone aggregate speckles + subtle cracks
+  for (let i = 0; i < 18000; i++) {
+    const x = Math.random() * w;
+    const y = Math.random() * h;
+    const v = 22 + Math.floor(Math.random() * 48);
+    ctx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Faint road patches & crosswalk wear
+  ctx.fillStyle = 'rgba(15, 17, 22, 0.25)';
+  ctx.fillRect(72, 140, 110, 68);
+  ctx.fillRect(320, 340, 124, 72);
+
+  // Crisp Lagos yellow shoulder lines
+  ctx.fillStyle = '#f2c12e';
+  ctx.fillRect(10, 0, 10, h);
+  ctx.fillRect(w - 20, 0, 10, h);
+
+  // Bright reflective white dashed lane dividers
+  ctx.fillStyle = 'rgba(248, 246, 236, 0.94)';
+  const divX = [w * 0.36, w * 0.64];
+  for (let y = 16; y < h; y += 128) {
+    divX.forEach((x) => {
+      ctx.fillRect(x - 5, y, 10, 72);
+    });
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(1, 22);
+  map.anisotropy = 8;
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  // Matching grayscale bump texture for tactile road grit
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = 256;
+  bCanvas.height = 256;
+  const bCtx = bCanvas.getContext('2d');
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 9000; i++) {
+    const g = 75 + Math.floor(Math.random() * 110);
+    bCtx.fillStyle = `rgb(${g},${g},${g})`;
+    bCtx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+  }
+  const bumpMap = new THREE.CanvasTexture(bCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(2, 44);
+
+  return { map, bumpMap };
+}
+
+/**
+ * Iconic Lagos Yellow & Black Painted Concrete Curbs
+ */
+export function createCurbTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#facc15' : '#16181d';
+    ctx.fillRect(i * 64, 0, 64, 64);
+  }
+  for (let i = 0; i < 1000; i++) {
+    ctx.fillStyle = `rgba(255,255,255,${Math.random() * 0.08})`;
+    ctx.fillRect(Math.random() * 256, Math.random() * 64, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(60, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Vibrant Lagos Sidewalk Paving Texture (Warm terracotta earth + concrete slabs)
+ */
+export function createSidewalkTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#9c785c';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Interlocking concrete sidewalk tiles near curb
+  ctx.strokeStyle = 'rgba(40,30,22,0.28)';
+  ctx.lineWidth = 2;
+  for (let y = 0; y < 256; y += 32) {
+    for (let x = 0; x < 256; x += 32) {
+      ctx.fillStyle = (x / 32 + y / 32) % 2 === 0 ? '#9e8978' : '#917b69';
+      ctx.fillRect(x, y, 32, 32);
+      ctx.strokeRect(x, y, 32, 32);
+    }
+  }
+  for (let i = 0; i < 2000; i++) {
+    ctx.fillStyle = `rgba(0,0,0,${Math.random() * 0.08})`;
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 36);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * High-Detail Lagos Building Facade (Diffuse + Glowing Emissive Map for Neon Signs & Lit Windows!)
+ */
+const SHOP_NAMES = [
+  { name: 'MAMA PUT • JOLOF', bg: '#c81e1e', fg: '#fef08a' },
+  { name: 'POS • INSTANT CASH', bg: '#059669', fg: '#ffffff' },
+  { name: 'LAGOS SUPERMART', bg: '#1d4ed8', fg: '#fde047' },
+  { name: 'VIP BARBING SALON', bg: '#0f172a', fg: '#38bdf8' },
+  { name: 'HOT SUYA & GRILL', bg: '#ea580c', fg: '#fef08a' },
+  { name: '24/7 PHARMACY', bg: '#16a34a', fg: '#ffffff' },
+  { name: 'COMPUTER VILLAGE', bg: '#7c3aed', fg: '#fde047' },
+  { name: 'BALOGUN PLAZA', bg: '#b45309', fg: '#fef3c7' },
+  { name: 'CHILLED DRINKS', bg: '#0284c7', fg: '#ffffff' },
+  { name: 'GARRI & PROVISIONS', bg: '#b91c1c', fg: '#ffffff' },
+];
+
+const WALL_COLORS = ['#f0d6b0', '#e5b88f', '#c7e0c6', '#f7dc88', '#e0a088', '#d2dde8', '#f5e6ca', '#e8c4a2'];
+
+export function createBuildingFacadeTextures(seed = 0) {
+  const diffCanvas = document.createElement('canvas');
+  diffCanvas.width = 512;
+  diffCanvas.height = 512;
+  const ctx = diffCanvas.getContext('2d');
+
+  const emCanvas = document.createElement('canvas');
+  emCanvas.width = 512;
+  emCanvas.height = 512;
+  const eCtx = emCanvas.getContext('2d');
+  eCtx.fillStyle = '#000000';
+  eCtx.fillRect(0, 0, 512, 512);
+
+  const wall = WALL_COLORS[seed % WALL_COLORS.length];
+  ctx.fillStyle = wall;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle plaster & weathering
+  for (let i = 0; i < 3600; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.045)';
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+  }
+
+  // Architectural floor cornices & balcony ledges
+  for (let y = 124; y < 380; y += 110) {
+    ctx.fillStyle = 'rgba(0,0,0,0.16)';
+    ctx.fillRect(0, y, 512, 12);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(0, y - 3, 512, 3);
+  }
+
+  // Upper floor windows, railings, AC compressors & warm glowing interiors
+  for (let row = 0; row < 3; row++) {
+    const wy = 32 + row * 110;
+    for (let col = 0; col < 3; col++) {
+      const wx = 38 + col * 160;
+      const isLit = (row + col + seed) % 2 === 0;
+
+      // Deep window frame
+      ctx.fillStyle = '#283548';
+      ctx.fillRect(wx - 6, wy - 6, 108, 76);
+
+      if (isLit) {
+        const g = ctx.createLinearGradient(wx, wy, wx, wy + 64);
+        g.addColorStop(0, '#ffe89e');
+        g.addColorStop(1, '#f59e0b');
+        ctx.fillStyle = g;
+        ctx.fillRect(wx, wy, 96, 64);
+
+        // Glow in emissive map!
+        eCtx.fillStyle = '#ffcf70';
+        eCtx.fillRect(wx + 2, wy + 2, 92, 60);
+      } else {
+        const g = ctx.createLinearGradient(wx, wy, wx + 96, wy + 64);
+        g.addColorStop(0, '#1e3a5f');
+        g.addColorStop(0.5, '#3b73ad');
+        g.addColorStop(1, '#122236');
+        ctx.fillStyle = g;
+        ctx.fillRect(wx, wy, 96, 64);
+      }
+
+      // Window mullions + iron burglar bars (authentic Lagos detail!)
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(wx + 46, wy, 4, 64);
+      ctx.fillRect(wx, wy + 30, 96, 4);
+
+      // Balcony railing strip
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(wx - 10, wy + 54, 116, 4);
+      for (let rx = wx - 8; rx <= wx + 104; rx += 12) {
+        ctx.fillRect(rx, wy + 54, 2, 20);
+      }
+
+      // Outdoor AC compressor unit
+      if ((row * 3 + col + seed) % 3 === 0) {
+        ctx.fillStyle = '#e5e7eb';
+        ctx.fillRect(wx + 104, wy + 20, 34, 24);
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.arc(wx + 121, wy + 32, 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Glowing Neon Ground-Floor Lagos Shop Signboard
+  const shop = SHOP_NAMES[seed % SHOP_NAMES.length];
+  ctx.fillStyle = shop.bg;
+  ctx.fillRect(14, 356, 484, 62);
+  ctx.strokeStyle = shop.fg;
+  ctx.lineWidth = 5;
+  ctx.strokeRect(19, 361, 474, 52);
+
+  ctx.fillStyle = shop.fg;
+  ctx.font = 'bold 34px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(shop.name, 256, 388);
+
+  // Light up shop sign in emissive map so it shines at sunset & NEPA blackout!
+  eCtx.fillStyle = shop.bg;
+  eCtx.fillRect(14, 356, 484, 62);
+  eCtx.fillStyle = shop.fg;
+  eCtx.font = 'bold 34px sans-serif';
+  eCtx.textAlign = 'center';
+  eCtx.textBaseline = 'middle';
+  eCtx.fillText(shop.name, 256, 388);
+
+  // Open bustling shopfront doorway with warm interior glow
+  ctx.fillStyle = '#2d3748';
+  ctx.fillRect(28, 424, 456, 88);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillRect(60, 434, 150, 74);
+  ctx.fillRect(300, 434, 150, 74);
+  eCtx.fillStyle = '#d97706';
+  eCtx.fillRect(60, 434, 150, 74);
+  eCtx.fillRect(300, 434, 150, 74);
+
+  const map = new THREE.CanvasTexture(diffCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+
+  const emissiveMap = new THREE.CanvasTexture(emCanvas);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+
+  return { map, emissiveMap };
+}
+
+/**
+ * Nigerian ₦1,000 Naira Note Texture for floating & bursting cash!
+ */
+export function createNairaNoteTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, 256, 128);
+  grad.addColorStop(0, '#10b981');
+  grad.addColorStop(0.5, '#059669');
+  grad.addColorStop(1, '#34d399');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 128);
+
+  ctx.strokeStyle = '#fef08a';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(8, 8, 240, 112);
+
+  ctx.fillStyle = '#fef08a';
+  ctx.font = 'bold 54px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('₦1000', 128, 66);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Glowing Laptop Screen Texture (Cash Transfer Alert UI!)
+ */
+export function createLaptopScreenTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#031a10';
+  ctx.fillRect(0, 0, 256, 160);
+
+  ctx.fillStyle = 'rgba(25, 224, 126, 0.16)';
+  for (let y = 0; y < 160; y += 8) {
+    ctx.fillRect(0, y, 256, 3);
+  }
+
+  ctx.fillStyle = '#19e07e';
+  ctx.font = 'bold 20px monospace';
+  ctx.fillText('> CREDIT ALERT!', 14, 36);
+  ctx.fillStyle = '#ffd13b';
+  ctx.font = 'bold 40px sans-serif';
+  ctx.fillText('₦1,500,000', 12, 92);
+  ctx.fillStyle = '#7dffbe';
+  ctx.font = 'bold 16px monospace';
+  ctx.fillText('LAGOS PAY ▓▓▓▓▓', 14, 134);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Streetwear Jersey / Hoodie Texture ("LAGOS 234" back print + fabric weave!)
+ */
+export function createThiefHoodieTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#00a859';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle fabric weave
+  ctx.fillStyle = 'rgba(0,0,0,0.06)';
+  for (let y = 0; y < 256; y += 4) ctx.fillRect(0, y, 256, 1);
+
+  // Bold white + gold horizontal chest/back band
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 74, 256, 34);
+  ctx.fillStyle = '#ffd13b';
+  ctx.fillRect(0, 108, 256, 8);
+  ctx.fillRect(0, 66, 256, 8);
+
+  // "234" bold Lagos print on back
+  ctx.fillStyle = '#063d20';
+  ctx.font = 'bold 42px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('234', 128, 166);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Patterned Ankara Fabric Texture for Street Hawkers & Lagos Crowd
+ */
+export function createAnkaraTexture(baseHex, accentHex) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 128, 128);
+
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 4;
+  for (let y = 16; y < 128; y += 32) {
+    for (let x = 16; x < 128; x += 32) {
+      ctx.beginPath();
+      ctx.arc(x, y, 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#ffd13b';
+      ctx.beginPath();
+      ctx.arc(x, y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Rich Golden-Hour Lagos Sky Dome Shader with volumetric clouds, sun halo, Rain & NEPA Blackout Night mode!
+ */
+export function createLagosSkyDome() {
+  const uniforms = {
+    uTopColor: { value: new THREE.Color(0x1668c4) },
+    uHorizonColor: { value: new THREE.Color(0xffc978) },
+    uSunColor: { value: new THREE.Color(0xfff5c0) },
+    uSunDir: { value: new THREE.Vector3(0.28, 0.22, -0.93).normalize() },
+    uRainMix: { value: 0.0 },
+    uNightMix: { value: 0.0 },
+    uTime: { value: 0.0 },
+  };
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    side: THREE.BackSide,
+    depthWrite: false,
+    vertexShader: `
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTopColor;
+      uniform vec3 uHorizonColor;
+      uniform vec3 uSunColor;
+      uniform vec3 uSunDir;
+      uniform float uRainMix;
+      uniform float uNightMix;
+      uniform float uTime;
+      varying vec3 vWorldPos;
+
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+
+      void main() {
+        vec3 dir = normalize(vWorldPos);
+        float h = clamp(dir.y * 1.35 + 0.08, 0.0, 1.0);
+
+        // Warm tropical Lagos golden sky
+        vec3 sunny = mix(uHorizonColor, uTopColor, pow(h, 0.6));
+
+        // Soft drifting clouds
+        vec2 cloudUv = dir.xz / (max(dir.y, 0.08) + 0.22) * 1.4 + vec2(uTime * 0.015, uTime * 0.008);
+        float c = noise(cloudUv * 2.2) * 0.6 + noise(cloudUv * 4.5) * 0.4;
+        float cloudMask = smoothstep(0.52, 0.82, c) * smoothstep(0.02, 0.25, dir.y);
+        sunny = mix(sunny, vec3(1.0, 0.94, 0.84), cloudMask * 0.48);
+
+        // Glowing Lagos sun & golden atmospheric halo
+        float sunAmt = max(dot(dir, uSunDir), 0.0);
+        sunny += uSunColor * pow(sunAmt, 12.0) * 0.55;
+        sunny += vec3(1.0, 0.98, 0.92) * smoothstep(0.995, 0.999, sunAmt) * 1.1;
+
+        // Stormy Rain Sky
+        vec3 stormy = mix(vec3(0.24, 0.30, 0.37), vec3(0.10, 0.14, 0.20), pow(h, 0.65));
+        stormy = mix(stormy, vec3(0.18, 0.22, 0.28), cloudMask * 0.6);
+
+        // NEPA Blackout Dramatic Lagos Night Sky
+        vec3 night = mix(vec3(0.08, 0.09, 0.18), vec3(0.02, 0.03, 0.07), pow(h, 0.55));
+
+        vec3 col = mix(sunny, stormy, uRainMix);
+        col = mix(col, night, uNightMix);
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(175, 32, 20), mat);
+  dome.userData.uniforms = uniforms;
+  return dome;
+}

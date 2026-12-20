@@ -1,0 +1,146 @@
+const SUPABASE_URL =
+  import.meta.env.VITE_SUPABASE_URL || 'https://cgenmautiemempnkrrrf.supabase.co';
+const SUPABASE_KEY =
+  import.meta.env.VITE_SUPABASE_KEY || 'sb_publishable_Al-Bh3ZMfSWr48aBZukerg_hLmJXey2';
+
+const PROFILE_STORAGE_KEY = 'pat_player_profile_v1';
+
+async function callRpc(fnName, body = {}) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fnName}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${SUPABASE_KEY}`,
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(text || `Leaderboard request failed (${res.status})`);
+  }
+  return res.json();
+}
+
+export class LeaderboardClient {
+  constructor() {
+    this.profile = this._loadProfile();
+  }
+
+  _loadProfile() {
+    try {
+      const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  _saveProfile(profile) {
+    this.profile = profile;
+    try {
+      if (profile) {
+        localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
+      } else {
+        localStorage.removeItem(PROFILE_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  hasProfile() {
+    return Boolean(this.profile && this.profile.username && this.profile.session_token);
+  }
+
+  signOut() {
+    this._saveProfile(null);
+  }
+
+  async register(username) {
+    const res = await callRpc('pt_register_player', { p_username: username });
+    if (res.ok) {
+      this._saveProfile({
+        username: res.username,
+        session_token: res.session_token,
+        has_password: Boolean(res.has_password),
+        best_distance: res.best_distance || 0,
+        best_naira: res.best_naira || 0,
+        total_naira: res.total_naira || 0,
+        games_played: res.games_played || 0,
+      });
+    }
+    return res;
+  }
+
+  async login(username, password) {
+    const res = await callRpc('pt_login_player', {
+      p_username: username,
+      p_password: password,
+    });
+    if (res.ok) {
+      this._saveProfile({
+        username: res.username,
+        session_token: res.session_token,
+        has_password: true,
+        best_distance: res.best_distance || 0,
+        best_naira: res.best_naira || 0,
+        total_naira: res.total_naira || 0,
+        games_played: res.games_played || 0,
+      });
+    }
+    return res;
+  }
+
+  async setPassword(password) {
+    if (!this.hasProfile()) return { ok: false, error: 'No active player profile.' };
+    const res = await callRpc('pt_set_password', {
+      p_username: this.profile.username,
+      p_session_token: this.profile.session_token,
+      p_password: password,
+    });
+    if (res.ok) {
+      this._saveProfile({ ...this.profile, has_password: true });
+    }
+    return res;
+  }
+
+  async submitRun(distance, naira) {
+    if (!this.hasProfile()) return { ok: false, error: 'No profile' };
+    try {
+      const res = await callRpc('pt_submit_run', {
+        p_username: this.profile.username,
+        p_session_token: this.profile.session_token,
+        p_distance: Math.floor(distance),
+        p_naira: Math.floor(naira),
+      });
+      if (res.ok) {
+        this._saveProfile({
+          ...this.profile,
+          has_password: Boolean(res.has_password),
+          best_distance: res.best_distance,
+          best_naira: res.best_naira,
+          total_naira: res.total_naira,
+          games_played: res.games_played,
+          rank: res.rank,
+          total_players: res.total_players,
+        });
+      }
+      return res;
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  }
+
+  async getLeaderboard(limit = 25) {
+    try {
+      return await callRpc('pt_get_leaderboard', {
+        p_username: this.profile?.username || null,
+        p_limit: limit,
+      });
+    } catch (err) {
+      return { ok: false, error: err.message, leaders: [], me: null, total_players: 0 };
+    }
+  }
+}
