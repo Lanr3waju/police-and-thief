@@ -11,8 +11,6 @@ const el = (id) => document.getElementById(id);
 const lb = new LeaderboardClient();
 let selectedCityId = localStorage.getItem('pat_selected_city') || 'lagos';
 
-let eventBannerTimeout = null;
-let voiceCaptionTimeout = null;
 let authMode = 'register'; // 'register' | 'login'
 
 function escapeHtml(str) {
@@ -157,11 +155,8 @@ const ui = {
     el('start-best-naira').textContent = `₦${n.toLocaleString()}`;
   },
 
-  showIntroCaption(text) {
+  hideStartPrompt() {
     el('intro-cta-box').classList.add('hidden');
-    const cap = el('intro-caption');
-    el('intro-caption-text').textContent = text;
-    cap.classList.remove('hidden');
   },
 
   enterGameplayUI() {
@@ -202,13 +197,8 @@ const ui = {
     el('hud').classList.add('hidden');
     el('gameover-screen').classList.add('hidden');
     el('pause-screen').classList.add('hidden');
-    el('intro-caption').classList.add('hidden');
     el('intro-cta-box').classList.remove('hidden');
     el('start-screen').classList.remove('hidden');
-  },
-
-  setPoliceWarning(active) {
-    el('police-warning').classList.toggle('hidden', !active);
   },
 
   setVignette(mode) {
@@ -234,50 +224,6 @@ const ui = {
 
   hidePerk() {
     el('perk-bar-wrap').classList.add('hidden');
-  },
-
-  showEventBanner(title, sub, type = 'normal') {
-    const banner = el('event-banner');
-    banner.classList.remove('hidden', 'danger-event', 'good-event');
-    if (type === 'danger') banner.classList.add('danger-event');
-    if (type === 'good') banner.classList.add('good-event');
-    el('event-title').textContent = title;
-    el('event-sub').textContent = sub;
-
-    clearTimeout(eventBannerTimeout);
-    eventBannerTimeout = setTimeout(() => {
-      banner.classList.add('hidden');
-    }, 3100);
-  },
-
-  showShortcutPrompt(side) {
-    el('shortcut-dir').textContent = side < 0 ? '← SWIPE LEFT TO ENTER' : 'SWIPE RIGHT TO ENTER →';
-    el('shortcut-prompt').classList.remove('hidden');
-  },
-
-  hideShortcutPrompt() {
-    el('shortcut-prompt').classList.add('hidden');
-  },
-
-  showToast(text, color = 'gold') {
-    const layer = el('toast-layer');
-    const div = document.createElement('div');
-    div.className = `float-toast ${color}`;
-    div.textContent = text;
-    layer.appendChild(div);
-    setTimeout(() => div.remove(), 1100);
-  },
-
-  showVoiceCaption(text, priority = false) {
-    const cap = el('voice-caption');
-    if (!cap) return;
-    cap.textContent = text;
-    cap.classList.remove('hidden', 'priority');
-    if (priority) cap.classList.add('priority');
-    clearTimeout(voiceCaptionTimeout);
-    voiceCaptionTimeout = setTimeout(() => {
-      cap.classList.add('hidden');
-    }, 2600);
   },
 
   setPaused(paused) {

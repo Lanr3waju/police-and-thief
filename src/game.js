@@ -63,9 +63,7 @@ export class LagosRunnerGame {
     this.canvas = canvas;
     this.ui = ui;
     this.city = getCityConfig(initialCityId);
-    this.sfx = new SoundFX((caption, priority) => {
-      if (this.ui.showVoiceCaption) this.ui.showVoiceCaption(caption, priority);
-    });
+    this.sfx = new SoundFX();
 
     this.state = 'IDLE'; // IDLE | INTRO | PLAYING | PAUSED | GAMEOVER
     this.introTimer = 0;
@@ -118,6 +116,7 @@ export class LagosRunnerGame {
     this.lightningTimer = 4;
     this.lightningFlash = 0;
     this.hornTimer = 5;
+    this.whooshTimer = 3.5;
 
     // Shortcut state
     this.shortcutTimer = 20;
@@ -407,6 +406,7 @@ export class LagosRunnerGame {
           parentRow: rowGroup,
           voiceKey: stall.userData.voiceKey,
           kind,
+          side,
           spoken: false,
         });
         if (stall.userData.vendor) this.bystanders.push(stall.userData.vendor);
@@ -484,7 +484,7 @@ export class LagosRunnerGame {
     this.state = 'INTRO';
     this.introTimer = 0;
     this.introStage = 0;
-    this.ui.showIntroCaption('💻 Clicking laptop...');
+    this.ui.hideStartPrompt();
     this.sfx.playLaptopClick();
   }
 
@@ -649,10 +649,8 @@ export class LagosRunnerGame {
     this.thief.bodyPivot.scale.set(1, 1, 1);
     this.thief.bodyPivot.position.set(0, 0, 0);
 
-    this.ui.hideShortcutPrompt();
     this.ui.setZone(this.city.zones[0]);
     this.ui.setVignette('');
-    this.ui.setPoliceWarning(false);
     this.ui.setSpeedLines(false);
   }
 
@@ -725,7 +723,6 @@ export class LagosRunnerGame {
       const types = ['gle', 'uber', 'okada'];
       const chosen = types[Math.floor(Math.random() * types.length)];
       this._spawnPickup(chosen, lane, spawnZ);
-      this.ui.showToast(`🚗 ${chosen.toUpperCase()} AHEAD!`, 'gold');
     }
 
     if (this.activeEvent === 'GO_SLOW') {
@@ -969,9 +966,10 @@ export class LagosRunnerGame {
     if (this.activeShortcut) return;
     const side = Math.random() < 0.5 ? -1 : 1;
     const mesh = createShortcutGate(side);
-    mesh.position.set(side * 4.75, 0, -108);
+    // Spawn slightly further so player reads the in-world 3D "SHORTCUT UP AHEAD" billboard cleanly first!
+    mesh.position.set(side * 4.75, 0, -124);
     this.scene.add(mesh);
-    this.activeShortcut = { mesh, side, z: -108, triggered: false };
+    this.activeShortcut = { mesh, side, z: -124, triggered: false };
   }
 
   // ==================== PERKS, SHORTCUTS & EVENTS ====================
@@ -987,13 +985,12 @@ export class LagosRunnerGame {
       this.thief.root.visible = false;
       this.vehicleMeshes.gle.visible = true;
       this.policeDist = Math.min(18, this.policeDist + 10);
-      this.ui.showPerk('MERCEDES-BENZ GLE', 'INVINCIBLE SMASH');
+      this.ui.showPerk('MERCEDES-BENZ GLE', 'SMASH');
       this.ui.setVignette('boost');
       this.ui.setSpeedLines(true);
-      this.ui.showToast('🖤 GLE BENZ! ZOOMING OFF!', 'gold');
       this.sfx.playVehicleStart('gle');
       this.sfx.setVehicleEngine('gle');
-      this.sfx.playVoice('gle_boost', true);
+      this.sfx.playVoice('gle_boost', true, 0);
     } else if (type === 'uber') {
       this.perkDuration = 6.5;
       this.perkTimer = 6.5;
@@ -1001,26 +998,24 @@ export class LagosRunnerGame {
       this.thief.root.visible = false;
       this.vehicleMeshes.uber.visible = true;
       this.policeDist = Math.min(16, this.policeDist + 8);
-      this.ui.showPerk('LAGOS UBER', 'SHIELDED RIDE');
+      this.ui.showPerk('UBER', 'SHIELD');
       this.ui.setVignette('boost');
       this.ui.setSpeedLines(true);
-      this.ui.showToast('🚖 UBER PICKUP! CRUISING!', 'green');
       this.sfx.playVehicleStart('uber');
       this.sfx.setVehicleEngine('uber');
-      this.sfx.playVoice('uber_boost', true);
+      this.sfx.playVoice('uber_boost', true, 0);
     } else if (type === 'okada') {
       this.perkDuration = 6.5;
       this.perkTimer = 6.5;
       this.thief.root.visible = true;
       this.vehicleMeshes.okada.visible = true;
       this.policeDist = Math.min(15, this.policeDist + 7);
-      this.ui.showPerk('OKADA POWER BIKE', 'TURBO WEAVE');
+      this.ui.showPerk('OKADA BIKE', 'TURBO');
       this.ui.setVignette('boost');
       this.ui.setSpeedLines(true);
-      this.ui.showToast('🏍️ OKADA BIKE! FAST WEAVE!', 'orange');
       this.sfx.playVehicleStart('okada');
       this.sfx.setVehicleEngine('okada');
-      this.sfx.playVoice('okada_boost', true);
+      this.sfx.playVoice('okada_boost', true, 0);
     } else if (type === 'suya') {
       this.perkDuration = 4.5;
       this.perkTimer = 4.5;
@@ -1029,9 +1024,8 @@ export class LagosRunnerGame {
       this.ui.showPerk(this.city.foodPerk.name, this.city.foodPerk.tag);
       this.ui.setVignette('suya');
       this.ui.setSpeedLines(true);
-      this.ui.showToast(this.city.foodPerk.toast, 'orange');
       this.sfx.playSuyaEat();
-      this.sfx.playVoice(this.city.foodPerk.voice, false);
+      this.sfx.playVoice(this.city.foodPerk.voice, false, 0);
     }
   }
 
@@ -1049,7 +1043,6 @@ export class LagosRunnerGame {
 
   _triggerShortcut(sc) {
     sc.triggered = true;
-    this.ui.hideShortcutPrompt();
     const isLucky = Math.random() < 0.6;
     this.sfx.playShortcut(isLucky);
 
@@ -1064,14 +1057,12 @@ export class LagosRunnerGame {
           o.mesh.visible = false;
         }
       });
-      this.sfx.playVoice('shortcut_lucky', true);
-      this.ui.showEventBanner('LUCKY LAGOS SHORTCUT!', '+120m & +₦1,000 — Police left behind!', 'good');
+      this.sfx.playVoice('shortcut_lucky', true, 0);
     } else {
       this._triggerShake(0.45, 0.45);
       this.policeDist = Math.max(1.85, this.policeDist - 4.5);
       this._spawnCrashScatter(new THREE.Vector3(this.playerX, 1.2, 0), 0xff4444, 20);
-      this.sfx.playVoice('shortcut_deadend', true);
-      this.ui.showEventBanner('DEAD END! NO ROAD!', 'Blocked alley — Police closing in fast!', 'danger');
+      this.sfx.playVoice('shortcut_deadend', true, 0);
     }
   }
 
@@ -1091,17 +1082,15 @@ export class LagosRunnerGame {
       this.isBlackout = true;
       this.sfx.playPowerOutage(false);
     } else if (ev.id === 'GO_SLOW') {
-      this.sfx.playDanfoHorn();
+      this.sfx.playDanfoHorn((Math.random() - 0.5) * 0.8);
     } else if (ev.id === 'FRONT_POLICE' || ev.id === 'CHECKPOINT') {
-      this.sfx.playPoliceWhistle(0.45);
-    } else {
-      this.sfx.playAlert();
+      this.sfx.playPoliceWhistle(0.42);
     }
 
+    // Natural voice & world reaction — ZERO intrusive text overlay!
     if (ev.voice) {
-      this.sfx.playVoice(ev.voice, true);
+      this.sfx.playVoice(ev.voice, false, (Math.random() - 0.5) * 0.7);
     }
-    this.ui.showEventBanner(ev.title, ev.sub, ev.type);
   }
 
   _triggerShake(duration, intensity) {
@@ -1120,7 +1109,6 @@ export class LagosRunnerGame {
       this._spawnCrashScatter(obs.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xffcf33, 18);
       obs.mesh.visible = false;
       this.naira += 250;
-      this.ui.showToast('💥 GLE SMASH! +₦250', 'gold');
       return;
     }
 
@@ -1131,7 +1119,6 @@ export class LagosRunnerGame {
       this._spawnCrashScatter(obs.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), 0x38bdf8, 18);
       obs.mesh.visible = false;
       this._endPerk();
-      this.ui.showToast('🛡️ UBER SAVED YOU! KEEP RUNNING!', 'green');
       return;
     }
 
@@ -1164,13 +1151,9 @@ export class LagosRunnerGame {
     this.policeDist = 1.75;
     this.sfx.playPoliceWhistle(0.45);
     if (obs.kind === 'hawker' || obs.kind === 'crossing_hawker') {
-      this.sfx.playVoice('hawker_crash', true);
-      this.ui.showToast('💥 CRASHED HAWKER! POLICE CLOSE!', 'red');
-    } else if (obs.kind === 'suya_stand') {
-      this.ui.showToast('🔥 HIT SUYA STAND! WATCH OUT!', 'red');
+      this.sfx.playVoice('hawker_crash', true, 0);
     } else {
-      this.sfx.playVoice(this.city.voices.chaseCatch, true);
-      this.ui.showToast('⚠️ STUMBLED! POLICE RIGHT BEHIND!', 'red');
+      this.sfx.playVoice(this.city.voices.chaseCatch, true, 0);
     }
   }
 
@@ -1227,7 +1210,6 @@ export class LagosRunnerGame {
       this.introStage = 20;
       this._spawnMoneyBurst(new THREE.Vector3(0, 1.5, 0.45), 42);
       this.sfx.playMoneyBurst();
-      this.ui.showIntroCaption('💸 CREDIT ALERT! ₦1,500,000!');
     }
 
     if (t < 1.55) {
@@ -1237,15 +1219,14 @@ export class LagosRunnerGame {
       return;
     }
 
-    // Policeman storms into frame shouting "CATCH 'AM! CATCH 'AM! CATCH 'AM! CATCH 'AM!"
+    // Policeman storms into frame shouting in local city language (no text overlay!)
     if (this.introStage < 30) {
       this.introStage = 30;
       this.police.root.visible = true;
       this.police.root.position.set(-4.2, 0, 1.6);
       this.police.root.rotation.y = Math.PI / 2;
-      this.sfx.playPoliceWhistle(0.55);
-      this.sfx.playVoice(this.city.voices.introCatch, true);
-      this.ui.showIntroCaption("🚨 CATCH 'AM! CATCH 'AM! CATCH 'AM!");
+      this.sfx.playPoliceWhistle(0.5);
+      this.sfx.playVoice(this.city.voices.introCatch, true, -0.35);
     }
 
     if (t < 2.75) {
@@ -1312,11 +1293,16 @@ export class LagosRunnerGame {
       if (this.coinComboTimer <= 0) this.coinCombo = 0;
     }
 
-    // Periodic ambient Lagos Danfo horns (busy street audio, NO music!)
+    // Periodic natural distant horns & passing-car wind whooshes (organic street life, NO music!)
     this.hornTimer -= dt;
     if (this.hornTimer <= 0) {
-      this.sfx.playDanfoHorn();
-      this.hornTimer = 6.5 + Math.random() * 8;
+      this.sfx.playDanfoHorn((Math.random() - 0.5) * 1.1);
+      this.hornTimer = 7 + Math.random() * 9;
+    }
+    this.whooshTimer -= dt;
+    if (this.whooshTimer <= 0) {
+      this.sfx.playPassingTraffic((Math.random() - 0.5) * 1.2);
+      this.whooshTimer = 3.5 + Math.random() * 4.5;
     }
 
     // 2. Player movement, jump, slide & footstep dust puffs
@@ -1392,7 +1378,6 @@ export class LagosRunnerGame {
     this._animatePolice(dt, this.currentSpeed * 0.48);
 
     const isDanger = this.policeDist <= 2.35 && !this.activePerk;
-    this.ui.setPoliceWarning(isDanger);
     if (!this.activePerk) {
       this.ui.setVignette(isDanger ? 'danger' : '');
     }
@@ -1441,8 +1426,9 @@ export class LagosRunnerGame {
       if (worldZ < -30) st.spoken = false;
       if (!st.spoken && worldZ > -10 && worldZ < 2) {
         st.spoken = true;
-        if (Math.random() < 0.42) {
-          this.sfx.playVoice(st.voiceKey, false);
+        if (Math.random() < 0.45) {
+          // Pan vendor voice naturally to left or right sidewalk!
+          this.sfx.playVoice(st.voiceKey, false, (st.side || 1) * 0.65);
         }
       }
       // Rising glowing smoke / embers from roadside grills & steaming pots!
@@ -1473,8 +1459,7 @@ export class LagosRunnerGame {
         } else if (this.activeEvent === 'NEPA_BLACKOUT') {
           this.isBlackout = false;
           this.sfx.playPowerOutage(true);
-          this.sfx.playVoice('nepa_on', true);
-          this.ui.showEventBanner('UP NEPA!! ⚡', 'Light is back in Lagos!', 'good');
+          this.sfx.playVoice('nepa_on', true, 0);
         }
         this.activeEvent = null;
       }
@@ -1538,15 +1523,9 @@ export class LagosRunnerGame {
     if (this.activeShortcut) {
       this.activeShortcut.z += dz;
       this.activeShortcut.mesh.position.z = this.activeShortcut.z;
-      if (!this.activeShortcut.triggered && this.activeShortcut.z > -38 && this.activeShortcut.z < 3) {
-        this.ui.showShortcutPrompt(this.activeShortcut.side);
-      } else {
-        this.ui.hideShortcutPrompt();
-      }
-      if (this.activeShortcut.z > 12) {
+      if (this.activeShortcut.z > 16) {
         this.scene.remove(this.activeShortcut.mesh);
         this.activeShortcut = null;
-        this.ui.hideShortcutPrompt();
       }
     }
 

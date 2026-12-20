@@ -1978,7 +1978,7 @@ export function createShortcutGate(side) {
   g.add(top);
 
   const signTex = makeSignTexture(
-    'SHORTCUT?',
+    'SHORTCUT',
     '#0a2e1a',
     '#ffd13b',
     side < 0 ? '← SWIPE LEFT' : 'SWIPE RIGHT →'
@@ -2004,6 +2004,62 @@ export function createShortcutGate(side) {
   glow.rotation.y = Math.PI / 2;
   g.add(glow);
 
+  // Advance In-World 3D Roadside Billboard 26 units AHEAD of the alley!
+  // Tells the player cleanly inside the 3D world with zero screen overlay clutter!
+  const bbGroup = new THREE.Group();
+  bbGroup.position.set(side * 1.15, 0, 26);
+
+  const bbPole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 4.6, 10), MATS.steel);
+  bbPole.position.set(0, 2.3, 0);
+  bbGroup.add(bbPole);
+
+  const bbFrame = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.9, 0.24), MATS.black);
+  bbFrame.position.set(side < 0 ? 0.9 : -0.9, 4.35, 0);
+  bbGroup.add(bbFrame);
+
+  const bbCanvas = document.createElement('canvas');
+  bbCanvas.width = 512;
+  bbCanvas.height = 220;
+  const ctx = bbCanvas.getContext('2d');
+  ctx.fillStyle = '#0b3b22';
+  ctx.fillRect(0, 0, 512, 220);
+  ctx.strokeStyle = '#ffd13b';
+  ctx.lineWidth = 12;
+  ctx.strokeRect(8, 8, 496, 204);
+
+  ctx.fillStyle = '#ffd13b';
+  ctx.font = 'bold 42px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('SHORTCUT UP AHEAD', 256, 74);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 34px sans-serif';
+  ctx.fillText(side < 0 ? '← SWIPE LEFT TO FOLLOW' : 'SWIPE RIGHT TO FOLLOW →', 256, 146);
+
+  const bbTex = new THREE.CanvasTexture(bbCanvas);
+  bbTex.colorSpace = THREE.SRGBColorSpace;
+  const bbFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.15, 1.68),
+    new THREE.MeshStandardMaterial({
+      map: bbTex,
+      emissive: 0x0a2e1a,
+      emissiveMap: bbTex,
+      emissiveIntensity: 0.35,
+      roughness: 0.35,
+    })
+  );
+  bbFace.position.set(side < 0 ? 0.9 : -0.9, 4.35, 0.14);
+  bbGroup.add(bbFace);
+
+  // Subtle top billboard spotlights
+  [-1.1, 1.1].forEach((ox) => {
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), MATS.headlight);
+    bulb.position.set((side < 0 ? 0.9 : -0.9) + ox, 5.4, 0.25);
+    bbGroup.add(bulb);
+  });
+
+  g.add(bbGroup);
   return g;
 }
 
