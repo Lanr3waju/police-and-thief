@@ -362,33 +362,71 @@ export function createLaptopScreenTexture() {
 }
 
 /**
- * Streetwear Jersey / Hoodie Texture ("LAGOS 234" back print + fabric weave!)
+ * Streetwear Jersey / Hoodie Texture ("234" print + fabric weave, supports any Shop Outfit!)
  */
-export function createThiefHoodieTexture() {
+export function createThiefHoodieTexture(outfit = null) {
+  const bg = outfit?.hoodieHex || '#00a859';
+  const band = outfit?.bandHex || '#ffffff';
+  const accent = outfit?.accentHex || '#ffd13b';
+  const numColor = bg === '#111318' ? '#19e07e' : bg === '#f8fafc' ? '#b45309' : '#063d20';
+
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#00a859';
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 256, 256);
 
-  // Subtle fabric weave
   ctx.fillStyle = 'rgba(0,0,0,0.06)';
   for (let y = 0; y < 256; y += 4) ctx.fillRect(0, y, 256, 1);
 
-  // Bold white + gold horizontal chest/back band
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = band;
   ctx.fillRect(0, 74, 256, 34);
-  ctx.fillStyle = '#ffd13b';
+  ctx.fillStyle = accent;
   ctx.fillRect(0, 108, 256, 8);
   ctx.fillRect(0, 66, 256, 8);
 
-  // "234" bold Lagos print on back
-  ctx.fillStyle = '#063d20';
-  ctx.font = 'bold 42px sans-serif';
+  ctx.fillStyle = numColor;
+  ctx.font = 'bold 44px sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('234', 128, 166);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Authentic Nigerian Custom License Plate Texture (Green NIGERIA bar + Blue Custom Plate Text!)
+ */
+export function createNigeriaPlateTexture(plateText = 'EKO 234') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 320;
+  canvas.height = 110;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 320, 110);
+
+  ctx.strokeStyle = '#008751';
+  ctx.lineWidth = 7;
+  ctx.strokeRect(4, 4, 312, 102);
+
+  // Top Nigerian green header
+  ctx.fillStyle = '#008751';
+  ctx.fillRect(8, 8, 304, 26);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 16px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('FEDERAL REPUBLIC OF NIGERIA', 160, 21);
+
+  // Bold custom plate text
+  ctx.fillStyle = '#0f2b7a';
+  const clean = (plateText || 'EKO 234').toUpperCase().slice(0, 10);
+  ctx.font = clean.length > 7 ? 'bold 42px sans-serif' : 'bold 50px sans-serif';
+  ctx.fillText(clean, 160, 71);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

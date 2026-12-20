@@ -59,11 +59,14 @@ function getCityRandomEvents(city) {
 }
 
 export class LagosRunnerGame {
-  constructor(canvas, ui, initialCityId = 'lagos') {
+  constructor(canvas, ui, initialCityId = 'lagos', store = null) {
     this.canvas = canvas;
     this.ui = ui;
+    this.store = store;
     this.city = getCityConfig(initialCityId);
     this.sfx = new SoundFX();
+    this.invincibleTimer = 0;
+    this.previewVehicleMode = false;
 
     this.state = 'IDLE'; // IDLE | INTRO | PLAYING | PAUSED | GAMEOVER
     this.introTimer = 0;
@@ -238,13 +241,14 @@ export class LagosRunnerGame {
     this.playerGroup = new THREE.Group();
     this.scene.add(this.playerGroup);
 
-    this.thief = createThiefCharacter();
+    const specs = this.store ? this.store.getEquippedSpecs() : null;
+    this.thief = createThiefCharacter(specs);
     this.thief.root.rotation.y = 0;
     this.playerGroup.add(this.thief.root);
 
     this.vehicleMeshes = {
-      gle: createGLE(),
-      uber: createUber(),
+      gle: createGLE(specs?.vehicle?.id || 'gle_black', specs?.plateText || 'EKO 234'),
+      uber: createUber(specs?.plateText || 'EKO 234'),
       okada: createOkada(false),
     };
     Object.values(this.vehicleMeshes).forEach((m) => {
@@ -256,6 +260,50 @@ export class LagosRunnerGame {
     this.police.root.position.set(-4.5, 0, 1.8);
     this.police.root.visible = false;
     this.scene.add(this.police.root);
+  }
+
+  /**
+   * Live-rebuild 3D Thief (Outfit, Jewelry, Sneakers) & Luxury Vehicle + Custom Plate from Shop!
+   */
+  applyCosmetics(showVehiclePreview = false) {
+    if (!this.store) return;
+    const specs = this.store.getEquippedSpecs();
+
+    const oldRotY = this.thief.root.rotation.y;
+    const oldVisible = this.thief.root.visible;
+    this.playerGroup.remove(this.thief.root);
+    this.thief = createThiefCharacter(specs);
+    this.thief.root.rotation.y = oldRotY;
+    this.thief.root.visible = oldVisible;
+    this.playerGroup.add(this.thief.root);
+
+    const gleVis = this.vehicleMeshes.gle.visible;
+    const uberVis = this.vehicleMeshes.uber.visible;
+    this.playerGroup.remove(this.vehicleMeshes.gle);
+    this.playerGroup.remove(this.vehicleMeshes.uber);
+
+    this.vehicleMeshes.gle = createGLE(specs.vehicle.id, specs.plateText);
+    this.vehicleMeshes.gle.visible = gleVis;
+    this.playerGroup.add(this.vehicleMeshes.gle);
+
+    this.vehicleMeshes.uber = createUber(specs.plateText);
+    this.vehicleMeshes.uber.visible = uberVis;
+    this.playerGroup.add(this.vehicleMeshes.uber);
+
+    if (this.state === 'IDLE') {
+      this.setGaragePreview(showVehiclePreview);
+    }
+  }
+
+  /**
+   * Toggle between previewing your customized Thief vs your customized Luxury Vehicle on the menu!
+   */
+  setGaragePreview(showCar) {
+    if (this.state !== 'IDLE') return;
+    this.previewVehicleMode = Boolean(showCar);
+    this.thief.root.visible = !showCar;
+    this.vehicleMeshes.gle.visible = Boolean(showCar);
+    this.vehicleMeshes.gle.rotation.y = showCar ? Math.PI * 0.78 : 0;
   }
 
   _initWorld() {
@@ -480,6 +528,7 @@ export class LagosRunnerGame {
 
   startIntro() {
     if (this.state !== 'IDLE') return;
+    this.setGaragePreview(false);
     this.sfx.unlock();
     this.state = 'INTRO';
     this.introTimer = 0;
@@ -632,6 +681,9 @@ export class LagosRunnerGame {
     this.policeX = 0;
     this.policeShoutTimer = 8;
 
+    this.invincibleTimer = 0;
+    this.previewVehicleMode = false;
+    this.vehicleMeshes.gle.rotation.y = 0;
     this._endPerk();
     this.eventTimer = 8.5;
     this.activeEvent = null;
@@ -980,12 +1032,14 @@ export class LagosRunnerGame {
     this.perksUsed++;
 
     if (type === 'gle') {
+      const specs = this.store ? this.store.getEquippedSpecs() : null;
       this.perkDuration = 7.5;
       this.perkTimer = 7.5;
       this.thief.root.visible = false;
+      this.vehicleMeshes.gle.rotation.y = 0;
       this.vehicleMeshes.gle.visible = true;
       this.policeDist = Math.min(18, this.policeDist + 10);
-      this.ui.showPerk('MERCEDES-BENZ GLE', 'SMASH');
+      this.ui.showPerk(specs?.vehicle?.label || 'MERCEDES-BENZ GLE', 'SMASH');
       this.ui.setVignette('boost');
       this.ui.setSpeedLines(true);
       this.sfx.playVehicleStart('gle');
@@ -1100,15 +1154,56 @@ export class LagosRunnerGame {
 
   // ==================== COLLISION & BUSTED ====================
 
+  _recordObstacleCasualty(obs) {
+    if (!this.store) return;
+    if (obs.kind === 'front_police') {
+      this.store.recordCasualty('police');
+    } else if (obs.kind === 'hawker' || obs.kind === 'crossing_hawker') {
+      this.store.recordCasualty('hawker');
+    } else if (
+      obs.kind === 'danfo' ||
+      obs.kind === 'keke' ||
+      obs.kind === 'oncoming_okada' ||
+      obs.kind === 'patrol_van'
+    ) {
+      this.store.recordCasualty('vehicle');
+    } else if (obs.kind === 'suya_stand' || obs.kind === 'barrier' || obs.kind === 'overhead') {
+      this.store.recordCasualty('stall');
+    }
+  }
+
+  _tryExtraLifeRevive() {
+    if (!this.store || !this.store.consumeExtraLife()) return false;
+    this.invincibleTimer = 2.4;
+    this.policeDist = 7.5;
+    this._triggerShake(0.35, 0.35);
+    this._spawnMoneyBurst(new THREE.Vector3(this.playerX, 1.5, 0), 22);
+    this.obstacles.forEach((o) => {
+      if (o.z > -38) {
+        o.hit = true;
+        o.mesh.visible = false;
+      }
+    });
+    this.sfx.playRevive();
+    if (this.ui.updateLivesHUD) this.ui.updateLivesHUD(this.store.data.extraLives);
+    return true;
+  }
+
   _handleObstacleHit(obs) {
     obs.hit = true;
+    if (this.invincibleTimer > 0) return;
+
+    this._recordObstacleCasualty(obs);
 
     if (this.activePerk === 'gle') {
       this.sfx.playCrash(false);
       this._triggerShake(0.22, 0.28);
-      this._spawnCrashScatter(obs.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xffcf33, 18);
+      this._spawnCrashScatter(obs.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xffcf33, 20);
       obs.mesh.visible = false;
       this.naira += 250;
+      if (obs.kind === 'hawker' || obs.kind === 'crossing_hawker') {
+        this.sfx.playVoice('hawker_crash', false, 0);
+      }
       return;
     }
 
@@ -1123,6 +1218,8 @@ export class LagosRunnerGame {
     }
 
     if (obs.heavy || this.policeDist <= 2.35) {
+      if (this._tryExtraLifeRevive()) return;
+
       let reason = `Caught by the ${this.city.name} Patrol!`;
       if (obs.kind === 'front_police') reason = 'Ambushed by a policeman in front!';
       else if (obs.kind === 'patrol_van') reason = `Blocked by the ${this.city.name} Police Patrol Van!`;
@@ -1136,7 +1233,6 @@ export class LagosRunnerGame {
       return;
     }
 
-    // Light stumble!
     this.sfx.playCrash(false);
     this._triggerShake(0.32, 0.36);
     const scatterColor =
@@ -1145,7 +1241,7 @@ export class LagosRunnerGame {
         : obs.kind === 'suya_stand'
         ? 0xff5a1f
         : 0xffc800;
-    this._spawnCrashScatter(obs.mesh.position.clone().add(new THREE.Vector3(0, 1.2, 0)), scatterColor, 20);
+    this._spawnCrashScatter(obs.mesh.position.clone().add(new THREE.Vector3(0, 1.2, 0)), scatterColor, 22);
     obs.mesh.visible = false;
 
     this.policeDist = 1.75;
@@ -1164,6 +1260,10 @@ export class LagosRunnerGame {
     this._spawnCrashScatter(new THREE.Vector3(this.playerX, 1.1, 0), 0xff3b3b, 26);
 
     this.police.root.position.set(this.playerX + 0.5, 0, 1.1);
+
+    if (this.store && this.naira > 0) {
+      this.store.addMoney(this.naira);
+    }
 
     const finalDist = Math.floor(this.distance);
     let isNewRecord = false;
@@ -1286,6 +1386,16 @@ export class LagosRunnerGame {
       this.perkTimer -= dt;
       this.ui.updatePerkProgress(Math.max(0, this.perkTimer / this.perkDuration));
       if (this.perkTimer <= 0) this._endPerk();
+    }
+
+    if (this.invincibleTimer > 0) {
+      this.invincibleTimer -= dt;
+      this.thief.root.visible = this.activePerk === 'gle' || this.activePerk === 'uber'
+        ? false
+        : Math.floor(this.elapsed * 18) % 2 === 0;
+      if (this.invincibleTimer <= 0 && this.activePerk !== 'gle' && this.activePerk !== 'uber') {
+        this.thief.root.visible = true;
+      }
     }
 
     if (this.coinComboTimer > 0) {
@@ -1544,9 +1654,12 @@ export class LagosRunnerGame {
       o.z += (this.currentSpeed + o.extraSpeed) * dt;
       o.mesh.position.z = o.z;
 
-      if (o.crossDir !== 0 && o.z > -55) {
-        o.mesh.position.x += o.crossDir * 2.8 * dt;
-        if (Math.abs(o.mesh.position.x) > 3.2) o.crossDir *= -1;
+      // SMART HAWKER INTERCEPTION: Crossing hawkers step actively into the player's lane on approach
+      // so running straight without dodging or jumping WILL collide & scatter their tray!
+      if (o.crossDir !== 0 && o.z > -40 && o.z < -4.5) {
+        const diffX = this.playerX - o.mesh.position.x;
+        const step = Math.sign(diffX) * Math.min(Math.abs(diffX), 3.6 * dt);
+        o.mesh.position.x = THREE.MathUtils.clamp(o.mesh.position.x + step, -3.1, 3.1);
       }
 
       if (o.policeRig) {
@@ -1705,11 +1818,17 @@ export class LagosRunnerGame {
     if (this.state === 'IDLE') {
       const t = this.elapsed * 2;
       this.skyDome.userData.uniforms.uTime.value = this.elapsed;
-      this.thief.bodyPivot.position.y = Math.sin(t) * 0.03;
-      this.thief.rightArm.shoulder.rotation.x = -0.78 + Math.sin(t * 3) * 0.06;
-      this.thief.leftArm.shoulder.rotation.x = -0.78;
-      this.camera.position.x = Math.sin(t * 0.4) * 0.55 + 1.3;
-      this.camera.lookAt(0, 1.38, 0.15);
+      if (this.previewVehicleMode) {
+        this.vehicleMeshes.gle.rotation.y += dt * 0.55;
+        this.camera.position.lerp(new THREE.Vector3(2.8, 2.25, 4.7), dt * 4);
+        this.camera.lookAt(0, 0.95, 0);
+      } else {
+        this.thief.bodyPivot.position.y = Math.sin(t) * 0.03;
+        this.thief.rightArm.shoulder.rotation.x = -0.78 + Math.sin(t * 3) * 0.06;
+        this.thief.leftArm.shoulder.rotation.x = -0.78;
+        this.camera.position.lerp(new THREE.Vector3(Math.sin(t * 0.4) * 0.55 + 1.3, 2.0, 3.15), dt * 4);
+        this.camera.lookAt(0, 1.38, 0.15);
+      }
     } else if (this.state === 'INTRO') {
       this._updateIntro(dt);
     } else if (this.state === 'PLAYING') {

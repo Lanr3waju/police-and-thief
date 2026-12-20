@@ -51,6 +51,10 @@ const VOICE_FILES = {
   benin_banga: '/audio/benin_banga.mp3',
   benin_yam: '/audio/benin_yam.mp3',
   benin_bus: '/audio/benin_bus.mp3',
+  // Background natural street crowd & acapella vocal loops (NO music!)
+  crowd_murmur_1: '/audio/crowd_murmur_1.mp3',
+  crowd_murmur_2: '/audio/crowd_murmur_2.mp3',
+  acapella_chant: '/audio/acapella_chant.mp3',
 };
 
 export class SoundFX {
@@ -75,6 +79,11 @@ export class SoundFX {
     this.crowdGain = null;
     this.rainLowGain = null;
     this.rainPatterGain = null;
+    this.bedBus = null;
+    this.bedActive = false;
+    this.bedSources = [];
+    this.clapInterval = null;
+    this.clapStep = 0;
 
     // Vehicle engine nodes
     this.engineNodes = [];
@@ -112,6 +121,11 @@ export class SoundFX {
 
       this.streetBus.connect(this.master);
       this.streetBus.connect(slapDelay).connect(slapFilter).connect(slapGain).connect(this.master);
+
+      // Dedicated duckable bus for living street crowd chatter + acapella pulse
+      this.bedBus = this.ctx.createGain();
+      this.bedBus.gain.value = 0.0;
+      this.bedBus.connect(this.master);
 
       this._createNoiseBuffers();
       this._initNaturalAmbience();
@@ -264,6 +278,80 @@ export class SoundFX {
         }
       })
     );
+    if (this.bedActive && this.bedSources.length === 0) {
+      this._startVocalCrowdBed();
+    }
+  }
+
+  _startVocalCrowdBed() {
+    if (!this.ctx || !this.bedBus || this.bedSources.length > 0) return;
+
+    const layers = [
+      { key: 'crowd_murmur_1', pan: -0.52, lpFreq: 1750, gain: 0.28, offset: 0 },
+      { key: 'crowd_murmur_2', pan: 0.52, lpFreq: 1650, gain: 0.25, offset: 2.1 },
+      { key: 'acapella_chant', pan: 0.0, lpFreq: 2100, gain: 0.22, offset: 0.6 },
+    ];
+
+    layers.forEach((l) => {
+      const buf = this.voiceBuffers.get(l.key);
+      if (!buf) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 180;
+
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = l.lpFreq;
+
+      const g = this.ctx.createGain();
+      g.gain.value = l.gain;
+
+      src.connect(hp).connect(lp).connect(g);
+      if (typeof this.ctx.createStereoPanner === 'function') {
+        const p = this.ctx.createStereoPanner();
+        p.pan.value = l.pan;
+        g.connect(p).connect(this.bedBus);
+      } else {
+        g.connect(this.bedBus);
+      }
+
+      src.start(0, l.offset % Math.max(0.5, buf.duration - 0.1));
+      this.bedSources.push(src);
+    });
+  }
+
+  _playBodyClap(accent = false) {
+    if (!this._ready() || !this.whiteBuffer || !this.bedBus) return;
+    const now = this.ctx.currentTime;
+    // Layered human hand-clap (3 micro-bursts 8ms apart — sounds like real outdoor street clapping!)
+    [0, 0.009, 0.019].forEach((off, idx) => {
+      const t = now + off;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.whiteBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1150 + idx * 220;
+      bp.Q.value = 1.6;
+      const g = this.ctx.createGain();
+      const amp = (accent ? 0.14 : 0.08) * (idx === 2 ? 1.0 : 0.6);
+      g.gain.setValueAtTime(amp, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+      src.connect(bp).connect(g).connect(this.bedBus);
+      src.start(t);
+      src.stop(t + 0.06);
+    });
+  }
+
+  _duckBed(durationSec = 1.8) {
+    if (!this.ctx || !this.bedBus || !this.bedActive) return;
+    const now = this.ctx.currentTime;
+    this.bedBus.gain.cancelScheduledValues(now);
+    this.bedBus.gain.setTargetAtTime(0.42, now, 0.08);
+    this.bedBus.gain.setTargetAtTime(1.0, now + durationSec, 0.45);
   }
 
   _ready() {
@@ -326,6 +414,7 @@ export class SoundFX {
       tail.connect(this.streetBus);
       src.start(0);
       this.currentVoiceSource = src;
+      this._duckBed(Math.min(3.0, buf.duration * 0.85));
     } else {
       try {
         const audio = new Audio(file);
@@ -339,10 +428,40 @@ export class SoundFX {
   // ==================== CONTINUOUS NATURAL ENVIRONMENT ====================
 
   setCityAmbience(active) {
+    this.bedActive = active;
     if (!this.ctx || !this.trafficGain || !this.crowdGain) return;
     const now = this.ctx.currentTime;
     this.trafficGain.gain.setTargetAtTime(active ? 0.24 : 0, now, 0.55);
     this.crowdGain.gain.setTargetAtTime(active ? 0.14 : 0, now, 0.65);
+
+    if (this.bedBus) {
+      this.bedBus.gain.setTargetAtTime(active ? 1.0 : 0.0, now, 0.5);
+    }
+
+    if (active) {
+      this._startVocalCrowdBed();
+      if (!this.clapInterval) {
+        this.clapStep = 0;
+        // Organic street acapella handclap pattern (1-2-rest-clap rhythm — zero instruments!)
+        this.clapInterval = setInterval(() => {
+          if (!this.bedActive || this.muted) return;
+          const beat = this.clapStep % 4;
+          if (beat === 1 || beat === 3) {
+            this._playBodyClap(beat === 3);
+          }
+          this.clapStep++;
+        }, 310);
+      }
+    } else if (this.clapInterval) {
+      clearInterval(this.clapInterval);
+      this.clapInterval = null;
+    }
+  }
+
+  playRevive() {
+    if (!this._ready()) return;
+    this.playMoneyBurst();
+    this.playJump();
   }
 
   setRain(active) {

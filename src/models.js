@@ -5,6 +5,7 @@ import {
   createAnkaraTexture,
   createNairaNoteTexture,
   createThiefHoodieTexture,
+  createNigeriaPlateTexture,
 } from './textures.js';
 
 const laptopScreenTex = createLaptopScreenTexture();
@@ -386,9 +387,58 @@ export function makeSignTexture(text, bg = '#0f6a3b', fg = '#ffffff', subtext = 
 }
 
 /**
- * NEXT-LEVEL SCULPTED 3D Thief (Stylized Lagos Hustler with "234" Hoodie, Chain, Fade & Glowing Laptop)
+ * NEXT-LEVEL SCULPTED 3D Thief (Supports Shop Outfits, Jewelry, Sneakers & Glowing Laptop!)
  */
-export function createThiefCharacter() {
+export function createThiefCharacter(cosmetics = null) {
+  const outfit = cosmetics?.outfit || null;
+  const jewelryId = cosmetics?.jewelry?.id || 'classic_gold';
+  const sneaker = cosmetics?.sneaker || null;
+
+  const hoodieMat = outfit
+    ? new THREE.MeshStandardMaterial({
+        map: createThiefHoodieTexture(outfit),
+        roughness: 0.55,
+        metalness: 0.05,
+      })
+    : MATS.thiefHoodie;
+  const hoodieSolidMat = outfit
+    ? new THREE.MeshStandardMaterial({ color: outfit.hoodieHex, roughness: 0.54, metalness: 0.05 })
+    : MATS.thiefHoodieSolid;
+  const hoodieDarkMat = outfit
+    ? new THREE.MeshStandardMaterial({ color: outfit.darkHex, roughness: 0.6 })
+    : MATS.thiefHoodieDark;
+  const pantsMat = outfit
+    ? new THREE.MeshStandardMaterial({ color: outfit.pantsHex, roughness: 0.62 })
+    : MATS.thiefPants;
+  const shoeUpperMat = sneaker
+    ? new THREE.MeshStandardMaterial({
+        color: sneaker.upper,
+        roughness: sneaker.id === 'gold_24k' ? 0.2 : 0.32,
+        metalness: sneaker.id === 'gold_24k' ? 0.85 : 0.08,
+      })
+    : MATS.thiefShoe;
+  const shoeSoleMat = sneaker
+    ? new THREE.MeshStandardMaterial({ color: sneaker.sole, roughness: 0.3 })
+    : MATS.thiefShoeAccent;
+  const shoeAccentMat = sneaker
+    ? new THREE.MeshStandardMaterial({ color: sneaker.accent, roughness: 0.35 })
+    : MATS.thiefShoeRed;
+
+  const diamondMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe0f2fe,
+    emissive: 0xbae6fd,
+    emissiveIntensity: 0.55,
+    roughness: 0.06,
+    metalness: 0.95,
+    clearcoat: 1.0,
+  });
+  const coralMat = new THREE.MeshPhysicalMaterial({
+    color: 0xc81e1e,
+    roughness: 0.24,
+    metalness: 0.08,
+    clearcoat: 0.85,
+  });
+
   const root = new THREE.Group();
   root.add(createContactShadow(0.58));
 
@@ -396,23 +446,23 @@ export function createThiefCharacter() {
   root.add(bodyPivot);
 
   // Rounded athletic pelvis
-  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.23, 20, 14), MATS.thiefPants);
+  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.23, 20, 14), pantsMat);
   pelvis.scale.set(1.06, 0.72, 0.78);
   pelvis.position.y = 0.94;
   bodyPivot.add(pelvis);
 
-  // Textured sculpted athletic hoodie torso ("234" print + white/gold band)
-  const torso = new THREE.Mesh(createSculptedTorsoGeometry(1.05, 0.69, 0.69), MATS.thiefHoodie);
+  // Textured sculpted athletic hoodie torso
+  const torso = new THREE.Mesh(createSculptedTorsoGeometry(1.05, 0.69, 0.69), hoodieMat);
   torso.position.y = 1.02;
   bodyPivot.add(torso);
 
-  // Sculpted hoodie collar + draped hood on upper back + white drawstrings
-  const hoodCollar = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.048, 12, 22), MATS.thiefHoodieDark);
+  // Sculpted hoodie collar + draped hood on upper back + drawstrings
+  const hoodCollar = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.048, 12, 22), hoodieDarkMat);
   hoodCollar.rotation.x = Math.PI / 2 + 0.28;
   hoodCollar.position.set(0, 1.68, -0.04);
   bodyPivot.add(hoodCollar);
 
-  const backHood = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), MATS.thiefHoodieDark);
+  const backHood = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), hoodieDarkMat);
   backHood.scale.set(1.1, 0.72, 0.68);
   backHood.position.set(0, 1.6, -0.18);
   bodyPivot.add(backHood);
@@ -423,11 +473,37 @@ export function createThiefCharacter() {
     bodyPivot.add(string);
   });
 
-  // Gleaming Gold Cuban Link Chain
-  const chain = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.02, 10, 26), MATS.gold);
-  chain.position.set(0, 1.57, 0.155);
-  chain.rotation.x = 0.44;
-  bodyPivot.add(chain);
+  // Equipped Jewelry on Chest!
+  if (jewelryId === 'royal_coral') {
+    // Iconic Nigerian Chief Red Coral Beads (Ileke) double strand!
+    for (let strand = 0; strand < 2; strand++) {
+      const r = 0.13 + strand * 0.032;
+      const yBase = 1.58 - strand * 0.045;
+      for (let i = 0; i < 14; i++) {
+        const ang = (i / 14) * Math.PI * 2;
+        const bead = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), coralMat);
+        bead.position.set(Math.cos(ang) * r, yBase - Math.sin(ang) * 0.045, 0.08 + Math.sin(ang) * 0.12);
+        bodyPivot.add(bead);
+      }
+    }
+  } else {
+    const chainMat = jewelryId === 'iced_diamond' ? diamondMat : MATS.gold;
+    const chain = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.022, 10, 26), chainMat);
+    chain.position.set(0, 1.57, 0.155);
+    chain.rotation.x = 0.44;
+    bodyPivot.add(chain);
+
+    if (jewelryId === 'double_24k' || jewelryId === 'iced_diamond') {
+      const chain2 = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.024, 10, 26), chainMat);
+      chain2.position.set(0, 1.49, 0.175);
+      chain2.rotation.x = 0.34;
+      bodyPivot.add(chain2);
+
+      const pendant = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), chainMat);
+      pendant.position.set(0, 1.36, 0.22);
+      bodyPivot.add(pendant);
+    }
+  }
 
   // Neck & Expressive Sculpted Head
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.092, 0.16, 14), MATS.skinDark);
@@ -437,6 +513,22 @@ export function createThiefCharacter() {
   const headGroup = createExpressiveHead(MATS.skinDark, { earring: true });
   headGroup.position.y = 1.97;
   bodyPivot.add(headGroup);
+
+  // Double diamond studs or Gold designer shades from Jewelry shop!
+  if (jewelryId === 'iced_diamond') {
+    [-0.195, 0.195].forEach((x) => {
+      const stud = new THREE.Mesh(new THREE.OctahedronGeometry(0.024, 0), diamondMat);
+      stud.position.set(x, -0.045, 0.01);
+      headGroup.add(stud);
+    });
+  } else if (jewelryId === 'double_24k') {
+    const shades = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.192, 0.192, 0.075, 16, 1, true, -0.82, 1.64),
+      MATS.gold
+    );
+    shades.position.set(0, 0.032, 0.03);
+    headGroup.add(shades);
+  }
 
   // Fresh Lagos High-Fade Haircut
   const hairCrown = new THREE.Mesh(
@@ -453,10 +545,10 @@ export function createThiefCharacter() {
     shoulder.position.set(side * 0.315, 1.58, 0);
     bodyPivot.add(shoulder);
 
-    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.108, 16, 12), MATS.thiefHoodieSolid);
+    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.108, 16, 12), hoodieSolidMat);
     shoulder.add(deltoid);
 
-    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.084, 0.24, 8, 14), MATS.thiefHoodieSolid);
+    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.084, 0.24, 8, 14), hoodieSolidMat);
     upperArm.position.y = -0.15;
     shoulder.add(upperArm);
 
@@ -474,7 +566,13 @@ export function createThiefCharacter() {
     elbow.add(forearm);
 
     if (side === -1) {
-      const watch = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.016, 8, 16), MATS.gold);
+      const watchMat =
+        jewelryId === 'iced_diamond'
+          ? diamondMat
+          : jewelryId === 'royal_coral'
+          ? coralMat
+          : MATS.gold;
+      const watch = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.018, 8, 16), watchMat);
       watch.rotation.x = Math.PI / 2;
       watch.position.y = -0.25;
       elbow.add(watch);
@@ -491,17 +589,16 @@ export function createThiefCharacter() {
   const leftArm = buildArm(-1);
   const rightArm = buildArm(1);
 
-  // Athletic Joggers + Sculpted Multi-Color Sneakers
+  // Athletic Joggers + Equipped Shop Sneakers!
   function buildLeg(side) {
     const hip = new THREE.Group();
     hip.position.set(side * 0.135, 0.88, 0);
     bodyPivot.add(hip);
 
-    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.106, 0.3, 8, 14), MATS.thiefPants);
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.106, 0.3, 8, 14), pantsMat);
     thigh.position.y = -0.21;
     hip.add(thigh);
 
-    // Side athletic stripe
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.32, 0.04), MATS.white);
     stripe.position.set(side * 0.098, -0.21, 0);
     hip.add(stripe);
@@ -510,11 +607,11 @@ export function createThiefCharacter() {
     knee.position.y = -0.43;
     hip.add(knee);
 
-    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.28, 8, 14), MATS.thiefPants);
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.28, 8, 14), pantsMat);
     shin.position.y = -0.19;
     knee.add(shin);
 
-    const shoe = createSculptedShoe(MATS.thiefShoe, MATS.thiefShoeAccent, MATS.thiefShoeRed, false);
+    const shoe = createSculptedShoe(shoeUpperMat, shoeSoleMat, shoeAccentMat, false);
     shoe.position.set(0, -0.39, 0.02);
     knee.add(shoe);
 
@@ -757,14 +854,14 @@ export function createPoliceCharacter() {
   };
 }
 
-function createWheel(radius = 0.38, width = 0.24) {
+function createWheel(radius = 0.38, width = 0.24, rimMat = MATS.chrome) {
   const g = new THREE.Group();
   const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 24), MATS.tire);
   tire.rotation.z = Math.PI / 2;
   g.add(tire);
   const rim = new THREE.Mesh(
     new THREE.CylinderGeometry(radius * 0.64, radius * 0.64, width + 0.02, 18),
-    MATS.chrome
+    rimMat
   );
   rim.rotation.z = Math.PI / 2;
   g.add(rim);
@@ -798,28 +895,161 @@ function createCarSilhouette(points2D, width, material) {
 }
 
 /**
- * SCULPTED Clearcoat Black Mercedes-Benz GLE SUV
+ * SCULPTED Upgradeable Luxury Boost Vehicle!
+ * Supports: Black GLE, Pearl White AMG GLE, Emerald Brabus G-Wagon, Lamborghini Urraco Supercar, Rolls Cullinan!
+ * Plus live Custom Nigerian License Plate on the rear!
  */
-export function createGLE() {
+export function createGLE(vehicleId = 'gle_black', plateText = 'EKO 234') {
   const g = new THREE.Group();
   g.add(createContactShadow(2.2));
+  const plateTex = createNigeriaPlateTexture(plateText);
 
-  const body = createCarSilhouette(
+  // LAMBORGHINI URRACO EXOTIC SUPERCAR!
+  if (vehicleId === 'urraco_gold') {
+    const lamboMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffb800,
+      roughness: 0.1,
+      metalness: 0.72,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+    });
+    const body = createCarSilhouette(
+      [
+        [-2.28, 0.26],
+        [-2.18, 0.56], // razor wedge supercar nose!
+        [-0.95, 0.86],
+        [-0.22, 1.24], // sleek supercar roofline
+        [1.1, 1.18],
+        [2.05, 0.92], // louvered engine deck
+        [2.22, 0.44],
+        [2.05, 0.26],
+      ],
+      1.98,
+      lamboMat
+    );
+    body.position.y = 0.74;
+    g.add(body);
+
+    const glass = createCarSilhouette(
+      [
+        [-0.92, 0.86],
+        [-0.22, 1.2],
+        [1.02, 1.14],
+        [1.45, 0.86],
+      ],
+      1.94,
+      MATS.glassTint
+    );
+    glass.position.set(0, 1.02, 0.08);
+    g.add(glass);
+
+    // Carbon Rear Supercar Spoiler Wing!
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.08, 0.36), MATS.black);
+    wing.position.set(0, 1.28, 2.02);
+    g.add(wing);
+    [-0.7, 0.7].forEach((x) => {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.16), MATS.black);
+      strut.position.set(x, 1.1, 2.02);
+      g.add(strut);
+    });
+
+    // Quad Chrome Supercar Exhausts + Glowing Taillights
+    [-0.4, -0.22, 0.22, 0.4].forEach((x) => {
+      const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.2, 10), MATS.chrome);
+      ex.rotation.x = Math.PI / 2;
+      ex.position.set(x, 0.42, 2.28);
+      g.add(ex);
+    });
+    [-0.78, 0.78].forEach((x) => {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.1, 0.14), MATS.headlight);
+      hl.position.set(x, 0.56, -2.26);
+      g.add(hl);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.12, 0.1), MATS.taillight);
+      tl.position.set(x, 0.78, 2.24);
+      g.add(tl);
+    });
+
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.26), new THREE.MeshBasicMaterial({ map: plateTex }));
+    plate.position.set(0, 0.64, 2.26);
+    g.add(plate);
+
+    const wheels = [];
     [
-      [-2.18, 0.38],
-      [-2.14, 0.94],
-      [-1.18, 1.1],
-      [-0.55, 1.74],
-      [1.36, 1.74],
-      [2.0, 1.14],
-      [2.14, 0.52],
-      [1.96, 0.35],
-    ],
-    1.9,
-    MATS.gleBlack
-  );
-  body.position.y = 1.08;
+      [-1.08, 0.38, -1.36],
+      [1.08, 0.38, -1.36],
+      [-1.08, 0.4, 1.36],
+      [1.08, 0.4, 1.36],
+    ].forEach(([x, y, z]) => {
+      const w = createWheel(y, 0.28, MATS.black);
+      w.position.set(x, y, z);
+      g.add(w);
+      wheels.push(w);
+    });
+    g.userData.wheels = wheels;
+    return enableShadows(g);
+  }
+
+  // EMERALD BRABUS G-WAGON OR ROLLS-ROYCE CULLINAN OR WHITE/BLACK MERCEDES GLE!
+  const isWhiteGle = vehicleId === 'gle_white_gold';
+  const isBrabus = vehicleId === 'brabus_green';
+  const isCullinan = vehicleId === 'cullinan_royal';
+
+  const bodyMat = isWhiteGle
+    ? new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.1, metalness: 0.2, clearcoat: 1.0 })
+    : isBrabus
+    ? new THREE.MeshPhysicalMaterial({ color: 0x065f46, roughness: 0.28, metalness: 0.65, clearcoat: 0.75 })
+    : isCullinan
+    ? new THREE.MeshPhysicalMaterial({ color: 0x172554, roughness: 0.1, metalness: 0.85, clearcoat: 1.0 })
+    : MATS.gleBlack;
+
+  const trimMat = isWhiteGle ? MATS.gold : MATS.chrome;
+  const rimMat = isWhiteGle ? MATS.gold : isBrabus ? MATS.black : MATS.chrome;
+
+  const profile = isBrabus
+    ? [
+        [-2.18, 0.4],
+        [-2.16, 1.15],
+        [-1.12, 1.18],
+        [-0.88, 1.96], // bold upright G-Wagon windshield!
+        [1.82, 1.96],
+        [2.02, 1.15],
+        [2.04, 0.42],
+      ]
+    : [
+        [-2.18, 0.38],
+        [-2.14, 0.94],
+        [-1.18, 1.1],
+        [-0.55, 1.74],
+        [1.36, 1.74],
+        [2.0, 1.14],
+        [2.14, 0.52],
+        [1.96, 0.35],
+      ];
+
+  const body = createCarSilhouette(profile, 1.9, bodyMat);
+  body.position.y = isBrabus ? 1.18 : 1.08;
   g.add(body);
+
+  // Two-tone silver luxury hood for Rolls-Royce Cullinan!
+  if (isCullinan) {
+    const silverHood = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.14, 1.45), MATS.chrome);
+    silverHood.position.set(0, 1.18, -1.42);
+    g.add(silverHood);
+    const spirit = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.24, 8), MATS.chrome);
+    spirit.position.set(0, 1.35, -2.14);
+    g.add(spirit);
+  }
+
+  // Brabus Roof LED Bar & Rear Mounted Spare Tire!
+  if (isBrabus) {
+    const ledBar = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.12, 0.14), MATS.headlight);
+    ledBar.position.set(0, 2.1, -0.82);
+    g.add(ledBar);
+    const spare = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.24, 18), MATS.black);
+    spare.rotation.x = Math.PI / 2;
+    spare.position.set(0, 1.25, 2.24);
+    g.add(spare);
+  }
 
   const glass = createCarSilhouette(
     [
@@ -831,36 +1061,36 @@ export function createGLE() {
     1.96,
     MATS.glassTint
   );
-  glass.position.set(0, 1.38, 0.34);
+  glass.position.set(0, isBrabus ? 1.52 : 1.38, 0.34);
   g.add(glass);
 
-  // Chrome Grille + 3-Pointed Mercedes Star
-  const grille = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.36, 0.14), MATS.chrome);
-  grille.position.set(0, 0.82, -2.28);
+  // Chrome / Gold Front Grille + 3-Pointed Mercedes Star
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(1.22, isCullinan ? 0.56 : 0.36, 0.14), trimMat);
+  grille.position.set(0, 0.84, -2.28);
   g.add(grille);
 
-  const starGroup = new THREE.Group();
-  starGroup.position.set(0, 0.82, -2.37);
-  starGroup.add(new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.022, 8, 22), MATS.chrome));
-  for (let i = 0; i < 3; i++) {
-    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.135, 0.02), MATS.chrome);
-    const a = (i * Math.PI * 2) / 3;
-    spoke.position.set(Math.sin(a) * 0.06, Math.cos(a) * 0.06, 0);
-    spoke.rotation.z = -a;
-    starGroup.add(spoke);
+  if (!isCullinan) {
+    const starGroup = new THREE.Group();
+    starGroup.position.set(0, 0.84, -2.37);
+    starGroup.add(new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.022, 8, 22), trimMat));
+    for (let i = 0; i < 3; i++) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.135, 0.02), trimMat);
+      const a = (i * Math.PI * 2) / 3;
+      spoke.position.set(Math.sin(a) * 0.06, Math.cos(a) * 0.06, 0);
+      spoke.rotation.z = -a;
+      starGroup.add(spoke);
+    }
+    g.add(starGroup);
   }
-  g.add(starGroup);
 
-  // Lagos License Plate ("LAGOS • BIG MAN")
-  const plateTex = makeSignTexture('EKO 234', '#ffffff', '#0b3d91');
+  // Custom Nigerian License Plate on rear!
   const plate = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.68, 0.2),
+    new THREE.PlaneGeometry(0.8, 0.27),
     new THREE.MeshBasicMaterial({ map: plateTex })
   );
-  plate.position.set(0, 0.62, 2.24);
+  plate.position.set(0, 0.64, isBrabus ? 2.38 : 2.24);
   g.add(plate);
 
-  // Glowing LED Headlights & Taillights
   [-0.78, 0.78].forEach((x) => {
     const hl = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.28, 6, 10), MATS.headlight);
     hl.rotation.z = Math.PI / 2;
@@ -880,7 +1110,7 @@ export function createGLE() {
     [-1.08, 0.44, 1.32],
     [1.08, 0.44, 1.32],
   ].forEach(([x, y, z]) => {
-    const w = createWheel(0.44, 0.28);
+    const w = createWheel(0.44, 0.28, rimMat);
     w.position.set(x, y, z);
     g.add(w);
     wheels.push(w);
@@ -891,9 +1121,9 @@ export function createGLE() {
 }
 
 /**
- * SCULPTED Metallic Silver Lagos Uber Sedan
+ * SCULPTED Metallic Silver Lagos Uber Sedan (also shows Custom Nigerian Plate!)
  */
-export function createUber() {
+export function createUber(plateText = 'EKO 234') {
   const g = new THREE.Group();
   g.add(createContactShadow(2.0));
 
@@ -934,6 +1164,13 @@ export function createUber() {
   );
   uberSign.position.set(0, 1.62, 0.1);
   g.add(uberSign);
+
+  const plate = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.72, 0.24),
+    new THREE.MeshBasicMaterial({ map: createNigeriaPlateTexture(plateText) })
+  );
+  plate.position.set(0, 0.56, 2.13);
+  g.add(plate);
 
   [-0.68, 0.68].forEach((x) => {
     const hl = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.24, 6, 8), MATS.headlight);

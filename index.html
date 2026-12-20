@@ -37,6 +37,10 @@
               <span class="naira-symbol">₦</span>
               <span id="hud-naira" class="stat-value">0</span>
             </div>
+            <div id="hud-lives-pill" class="stat-pill lives-pill hidden">
+              <span>❤️</span>
+              <span id="hud-lives" class="stat-value">0</span>
+            </div>
           </div>
 
           <div class="hud-right">
@@ -79,7 +83,18 @@
               <span id="player-pill-name">@runner</span>
               <button id="btn-switch-user" class="mini-link" title="Switch Player">Switch</button>
             </div>
-            <button id="btn-open-lb" class="lb-chip-btn">🏆 LEADERBOARD</button>
+            <div class="wallet-pill" title="Saved Spendable Naira Wallet">
+              <span>💰</span>
+              <strong id="menu-wallet">₦0</strong>
+              <span id="menu-lives" class="menu-lives hidden">❤️ 0</span>
+            </div>
+          </div>
+          <div class="menu-nav-row">
+            <button id="btn-open-shop" class="nav-chip-btn shop-chip">🛍️ SHOP &amp; GARAGE</button>
+            <button id="btn-open-casualties" class="nav-chip-btn cas-chip">
+              🚨 CASUALTIES <span id="cas-badge" class="notif-dot hidden">!</span>
+            </button>
+            <button id="btn-open-lb" class="lb-chip-btn">🏆 RANKS</button>
           </div>
 
           <div id="city-header-chip" class="lagos-chip">🇳🇬 LAGOS • EKO FOR SHOW</div>
@@ -110,7 +125,7 @@
           <div class="best-row" id="start-best-row">
             <span>BEST RUN: <strong id="start-best-dist">0m</strong></span>
             <span>•</span>
-            <span>BANK: <strong id="start-best-naira">₦0</strong></span>
+            <span>WALLET: <strong id="start-best-naira">₦0</strong></span>
           </div>
           <div class="controls-hint">
             <span>⬅️ ➡️ Swipe / A D: Lanes</span>
@@ -189,6 +204,72 @@
         </div>
       </div>
 
+      <!-- Casualties & Milestone Targets Modal -->
+      <div id="casualties-modal" class="modal-overlay hidden">
+        <div class="modal-card lb-card">
+          <div class="lb-modal-header">
+            <div>
+              <div class="lagos-chip">🚨 STREET CHAOS TRACKER</div>
+              <h2>CASUALTIES &amp; TARGETS</h2>
+            </div>
+            <button id="btn-close-casualties" class="icon-btn" aria-label="Close">✕</button>
+          </div>
+
+          <div class="cas-stats-grid">
+            <div class="cas-stat-card">
+              <span class="cas-emoji">👮‍♂️</span>
+              <strong id="cas-police" class="cas-num">0</strong>
+              <span class="cas-lbl">POLICE HIT</span>
+            </div>
+            <div class="cas-stat-card">
+              <span class="cas-emoji">🧺</span>
+              <strong id="cas-hawkers" class="cas-num">0</strong>
+              <span class="cas-lbl">TRAYS SCATTERED</span>
+            </div>
+            <div class="cas-stat-card">
+              <span class="cas-emoji">🚌</span>
+              <strong id="cas-vehicles" class="cas-num">0</strong>
+              <span class="cas-lbl">VEHICLES WRECKED</span>
+            </div>
+            <div class="cas-stat-card">
+              <span class="cas-emoji">🔥</span>
+              <strong id="cas-stalls" class="cas-num">0</strong>
+              <span class="cas-lbl">GRILLS TRASHED</span>
+            </div>
+          </div>
+
+          <div class="cas-section-title">MILESTONE TARGETS (CLAIM ₦ REWARDS)</div>
+          <div id="cas-milestones-list" class="cas-milestones-list"></div>
+        </div>
+      </div>
+
+      <!-- Shop & Luxury Garage Modal -->
+      <div id="shop-modal" class="modal-overlay hidden">
+        <div class="modal-card shop-card">
+          <div class="lb-modal-header">
+            <div>
+              <div class="lagos-chip">🛍️ SPEND YOUR NAIRA</div>
+              <h2>SHOP &amp; GARAGE</h2>
+            </div>
+            <div class="shop-header-right">
+              <span id="shop-wallet-bal" class="shop-balance">₦0</span>
+              <button id="btn-close-shop" class="icon-btn" aria-label="Close">✕</button>
+            </div>
+          </div>
+
+          <div class="shop-tabs" id="shop-tabs">
+            <button type="button" class="shop-tab active" data-tab="outfits">👕 Outfits</button>
+            <button type="button" class="shop-tab" data-tab="jewelry">💎 Jewelry</button>
+            <button type="button" class="shop-tab" data-tab="sneakers">👟 Kicks</button>
+            <button type="button" class="shop-tab" data-tab="vehicles">🏎️ Cars</button>
+            <button type="button" class="shop-tab" data-tab="extras">🪪 Plate &amp; ❤️</button>
+          </div>
+
+          <div id="shop-feedback" class="shop-feedback hidden"></div>
+          <div id="shop-content" class="shop-content"></div>
+        </div>
+      </div>
+
       <!-- Pause Overlay -->
       <div id="pause-screen" class="modal-overlay hidden">
         <div class="modal-card">
@@ -260,7 +341,11 @@
 
           <div class="modal-actions">
             <button id="btn-retry" class="cta-btn">RUN AGAIN</button>
-            <button id="btn-change-city-go" class="secondary-btn">🗺️ CHANGE CITY</button>
+            <div class="go-secondary-row">
+              <button id="btn-shop-go" class="secondary-btn">🛍️ SHOP</button>
+              <button id="btn-cas-go" class="secondary-btn">🚨 CASUALTIES</button>
+              <button id="btn-change-city-go" class="secondary-btn">🗺️ CITIES</button>
+            </div>
           </div>
         </div>
       </div>

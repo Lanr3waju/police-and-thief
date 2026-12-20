@@ -3,13 +3,22 @@ import { inject, track } from '@vercel/analytics';
 import { LagosRunnerGame } from './game.js';
 import { LeaderboardClient } from './leaderboard.js';
 import { CITY_ORDER, getCityConfig } from './cities.js';
+import {
+  PlayerStore,
+  SHOP_CATALOG,
+  CASUALTY_MILESTONES,
+  EXTRA_LIFE_PRICE,
+  CUSTOM_PLATE_PRICE,
+} from './store.js';
 
 // Initialize Vercel Web Analytics (tracks visitors, pageviews, referrals, countries & devices)
 inject();
 
 const el = (id) => document.getElementById(id);
 const lb = new LeaderboardClient();
+const store = new PlayerStore();
 let selectedCityId = localStorage.getItem('pat_selected_city') || 'lagos';
+let activeShopTab = 'outfits';
 
 let authMode = 'register'; // 'register' | 'login'
 
@@ -21,6 +30,28 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+function updateWalletUI() {
+  const w = `₦${store.data.wallet.toLocaleString()}`;
+  const mw = el('menu-wallet');
+  if (mw) mw.textContent = w;
+  const sw = el('shop-wallet-bal');
+  if (sw) sw.textContent = w;
+  const sb = el('start-best-naira');
+  if (sb) sb.textContent = w;
+
+  const ml = el('menu-lives');
+  if (ml) {
+    ml.textContent = `❤️ ${store.data.extraLives}`;
+    ml.classList.toggle('hidden', store.data.extraLives <= 0);
+  }
+  const unclaimed = store.getUnclaimedMilestoneCount();
+  const badge = el('cas-badge');
+  if (badge) {
+    badge.textContent = String(unclaimed);
+    badge.classList.toggle('hidden', unclaimed <= 0);
+  }
+}
+
 function updatePlayerBadge() {
   const pill = el('player-pill');
   if (lb.hasProfile()) {
@@ -28,10 +59,10 @@ function updatePlayerBadge() {
     el('player-pill-name').textContent = `@${lb.profile.username}${lock}`;
     pill.classList.remove('hidden');
     el('start-best-dist').textContent = `${lb.profile.best_distance || 0}m`;
-    el('start-best-naira').textContent = `₦${(lb.profile.best_naira || 0).toLocaleString()}`;
   } else {
     pill.classList.add('hidden');
   }
+  updateWalletUI();
 }
 
 function setAuthMode(mode, prefillUser = '') {
@@ -148,11 +179,20 @@ function renderGameOverLeaderboard(data) {
 }
 
 const ui = {
-  updateBestScores(bestDist, bestNaira) {
+  updateBestScores(bestDist) {
     const d = Math.max(bestDist, lb.profile?.best_distance || 0);
-    const n = Math.max(bestNaira, lb.profile?.best_naira || 0);
     el('start-best-dist').textContent = `${d}m`;
-    el('start-best-naira').textContent = `₦${n.toLocaleString()}`;
+    updateWalletUI();
+  },
+
+  updateLivesHUD(lives) {
+    const pill = el('hud-lives-pill');
+    const val = el('hud-lives');
+    if (pill && val) {
+      val.textContent = String(lives);
+      pill.classList.toggle('hidden', lives <= 0);
+    }
+    updateWalletUI();
   },
 
   hideStartPrompt() {
@@ -164,8 +204,11 @@ const ui = {
     el('gameover-screen').classList.add('hidden');
     el('pause-screen').classList.add('hidden');
     el('leaderboard-modal').classList.add('hidden');
+    el('shop-modal').classList.add('hidden');
+    el('casualties-modal').classList.add('hidden');
     el('hud').classList.remove('hidden');
     this.setHeat(1);
+    this.updateLivesHUD(store.data.extraLives);
   },
 
   updateStats(distance, naira) {
@@ -197,8 +240,11 @@ const ui = {
     el('hud').classList.add('hidden');
     el('gameover-screen').classList.add('hidden');
     el('pause-screen').classList.add('hidden');
+    el('shop-modal').classList.add('hidden');
+    el('casualties-modal').classList.add('hidden');
     el('intro-cta-box').classList.remove('hidden');
     el('start-screen').classList.remove('hidden');
+    updateWalletUI();
   },
 
   setVignette(mode) {
@@ -276,8 +322,219 @@ const ui = {
 };
 
 const canvas = el('game-canvas');
-const game = new LagosRunnerGame(canvas, ui, selectedCityId);
+const game = new LagosRunnerGame(canvas, ui, selectedCityId, store);
 window.__lagosGame = game;
+
+// ==================== CASUALTIES & MILESTONES MODAL ====================
+
+function renderCasualtiesModal() {
+  const c = store.data.casualties;
+  el('cas-police').textContent = String(c.policeHit);
+  el('cas-hawkers').textContent = String(c.hawkersHit);
+  el('cas-vehicles').textContent = String(c.vehiclesWrecked);
+  el('cas-stalls').textContent = String(c.stallsTrashed);
+
+  const list = el('cas-milestones-list');
+  list.innerHTML = CASUALTY_MILESTONES.map((m) => {
+    const val = store.getStatValue(m.stat);
+    const pct = Math.min(100, Math.round((val / m.target) * 100));
+    const claimed = store.data.claimedMilestones.includes(m.id);
+    const ready = !claimed && val >= m.target;
+    const btnHtml = claimed
+      ? `<button type="button" class="ms-action-btn claimed" disabled>✓ CLAIMED</button>`
+      : ready
+      ? `<button type="button" class="ms-action-btn claim" data-claim="${m.id}">CLAIM ₦${m.reward.toLocaleString()}</button>`
+      : `<button type="button" class="ms-action-btn locked" disabled>${val}/${m.target}</button>`;
+
+    return `
+      <div class="milestone-row ${ready ? 'ready' : ''}">
+        <div class="milestone-info">
+          <div class="milestone-title">${m.icon} ${m.title} • <span style="color:#ffd13b">+₦${m.reward.toLocaleString()}</span></div>
+          <div class="milestone-desc">${m.desc}</div>
+          <div class="ms-bar-track"><div class="ms-bar-fill" style="width:${pct}%"></div></div>
+        </div>
+        ${btnHtml}
+      </div>
+    `;
+  }).join('');
+
+  list.querySelectorAll('[data-claim]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-claim');
+      const res = store.claimMilestone(id);
+      if (res.ok) {
+        game.unlockAudio();
+        game.sfx.playMoneyBurst();
+        updateWalletUI();
+        renderCasualtiesModal();
+        track('milestone_claimed', { id, reward: res.reward });
+      }
+    });
+  });
+}
+
+function openCasualtiesModal() {
+  renderCasualtiesModal();
+  el('casualties-modal').classList.remove('hidden');
+}
+
+// ==================== SHOP & LUXURY GARAGE MODAL ====================
+
+function showShopMessage(text, isErr = false) {
+  const fb = el('shop-feedback');
+  fb.textContent = text;
+  fb.classList.remove('hidden', 'err');
+  if (isErr) fb.classList.add('err');
+}
+
+function renderShopModal() {
+  updateWalletUI();
+  el('shop-tabs').querySelectorAll('.shop-tab').forEach((t) => {
+    t.classList.toggle('active', t.getAttribute('data-tab') === activeShopTab);
+  });
+
+  // Live 3D showroom preview: show rotating Car on Cars/Plate tabs, or Thief on Outfit/Jewelry/Kicks tabs!
+  const showCar = activeShopTab === 'vehicles' || activeShopTab === 'extras';
+  game.setGaragePreview(showCar);
+
+  const container = el('shop-content');
+
+  if (activeShopTab === 'extras') {
+    const unlocked = store.data.customPlateUnlocked;
+    const plateBtnText = unlocked
+      ? 'UPDATE PLATE (FREE)'
+      : `UNLOCK & SAVE (₦${CUSTOM_PLATE_PRICE.toLocaleString()})`;
+
+    container.innerHTML = `
+      <div class="shop-item-card">
+        <div>
+          <div class="shop-item-name">❤️ Extra Life (Second Wind)</div>
+          <div class="shop-item-desc">Survive a fatal crash and keep running! Owned: <strong>${store.data.extraLives}</strong></div>
+        </div>
+        <button type="button" id="btn-buy-life" class="shop-buy-btn buy">₦${EXTRA_LIFE_PRICE.toLocaleString()}</button>
+      </div>
+
+      <div class="shop-item-card" style="flex-direction:column; align-items:stretch;">
+        <div class="shop-item-name">🪪 Custom Nigerian Plate Number</div>
+        <div class="shop-item-desc">Displayed live on your GLE, Urraco, Brabus, Cullinan &amp; Uber!</div>
+        <div class="plate-preview-box">
+          <div class="plate-preview-top">FEDERAL REPUBLIC OF NIGERIA</div>
+          <div id="plate-preview-live" class="plate-preview-text">${escapeHtml(store.data.plateText)}</div>
+        </div>
+        <form id="plate-form" style="display:flex; flex-direction:column; gap:8px;">
+          <input id="input-plate-text" type="text" class="text-input compact" maxlength="10" value="${escapeHtml(store.data.plateText)}" placeholder="e.g. ODOGWU 1" />
+          <button type="submit" class="save-pw-btn" style="padding:10px 14px;">${plateBtnText}</button>
+        </form>
+      </div>
+    `;
+
+    el('btn-buy-life').addEventListener('click', () => {
+      const res = store.buyExtraLife();
+      if (!res.ok) {
+        showShopMessage(res.error, true);
+      } else {
+        game.unlockAudio();
+        game.sfx.playCoin(5);
+        showShopMessage(`❤️ Extra Life added! You now have ${res.lives}.`);
+        renderShopModal();
+        track('extra_life_bought');
+      }
+    });
+
+    const pInput = el('input-plate-text');
+    pInput.addEventListener('input', () => {
+      el('plate-preview-live').textContent = (pInput.value || 'EKO 234').toUpperCase();
+    });
+
+    el('plate-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const res = store.saveCustomPlate(pInput.value);
+      if (!res.ok) {
+        showShopMessage(res.error, true);
+      } else {
+        game.unlockAudio();
+        game.sfx.playMoneyBurst();
+        game.applyCosmetics(true);
+        showShopMessage(`🪪 Custom plate "${res.plateText}" mounted on your ride!`);
+        renderShopModal();
+        track('custom_plate_saved');
+      }
+    });
+    return;
+  }
+
+  const items = SHOP_CATALOG[activeShopTab] || [];
+  const equipKey =
+    activeShopTab === 'outfits'
+      ? 'outfit'
+      : activeShopTab === 'jewelry'
+      ? 'jewelry'
+      : activeShopTab === 'sneakers'
+      ? 'sneaker'
+      : 'vehicle';
+
+  container.innerHTML = items
+    .map((item) => {
+      const owned = store.data.owned[activeShopTab].includes(item.id);
+      const equipped = store.data.equipped[equipKey] === item.id;
+      const btnClass = equipped ? 'active' : owned ? 'equip' : 'buy';
+      const btnLabel = equipped
+        ? '✓ EQUIPPED'
+        : owned
+        ? 'EQUIP'
+        : `₦${item.price.toLocaleString()}`;
+
+      return `
+        <div class="shop-item-card ${equipped ? 'equipped' : ''}">
+          <div>
+            <div class="shop-item-name">${item.name}</div>
+            <div class="shop-item-desc">${item.desc}</div>
+          </div>
+          <button type="button" class="shop-buy-btn ${btnClass}" data-shop-id="${item.id}" ${equipped ? 'disabled' : ''}>
+            ${btnLabel}
+          </button>
+        </div>
+      `;
+    })
+    .join('');
+
+  container.querySelectorAll('[data-shop-id]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-shop-id');
+      const res = store.buyOrEquip(activeShopTab, id);
+      if (!res.ok) {
+        showShopMessage(res.error, true);
+        return;
+      }
+      game.unlockAudio();
+      if (res.action === 'bought') {
+        game.sfx.playMoneyBurst();
+        showShopMessage(`🎉 Purchased & equipped ${res.item.name}!`);
+        track('shop_item_bought', { category: activeShopTab, id });
+      } else {
+        game.sfx.playCoin(3);
+        showShopMessage(`✅ Equipped ${res.item.name}!`);
+      }
+      game.applyCosmetics(showCar);
+      renderShopModal();
+    });
+  });
+}
+
+function openShopModal(tab = 'outfits') {
+  activeShopTab = tab;
+  el('shop-feedback').classList.add('hidden');
+  el('shop-modal').classList.remove('hidden');
+  renderShopModal();
+}
+
+el('shop-tabs').querySelectorAll('.shop-tab').forEach((tabBtn) => {
+  tabBtn.addEventListener('click', () => {
+    activeShopTab = tabBtn.getAttribute('data-tab');
+    el('shop-feedback').classList.add('hidden');
+    renderShopModal();
+  });
+});
 
 // Build interactive 5-City Selector (Lagos, Oyo, Abuja, Port Harcourt, Benin/Edo)
 function renderCitySelector() {
@@ -439,6 +696,18 @@ el('btn-restart-pause').addEventListener('click', () => game.restartImmediate())
 el('btn-open-lb').addEventListener('click', openFullLeaderboard);
 el('btn-go-full-lb').addEventListener('click', openFullLeaderboard);
 el('btn-close-lb').addEventListener('click', () => el('leaderboard-modal').classList.add('hidden'));
+el('btn-open-casualties').addEventListener('click', openCasualtiesModal);
+el('btn-cas-go').addEventListener('click', openCasualtiesModal);
+el('btn-close-casualties').addEventListener('click', () => el('casualties-modal').classList.add('hidden'));
+el('btn-open-shop').addEventListener('click', () => openShopModal('outfits'));
+el('btn-shop-go').addEventListener('click', () => {
+  game.returnToMenu();
+  openShopModal('outfits');
+});
+el('btn-close-shop').addEventListener('click', () => {
+  el('shop-modal').classList.add('hidden');
+  game.setGaragePreview(false);
+});
 el('btn-switch-user').addEventListener('click', () => {
   lb.signOut();
   updatePlayerBadge();
