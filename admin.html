@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Command Analytics — Police &amp; Thief</title>
+  </head>
+  <body>
+    <!-- LOGIN GATE -->
+    <div id="login-view" class="login-shell">
+      <div class="login-card">
+        <div class="login-badge">PRIVATE COMMAND CONSOLE</div>
+        <h1 class="login-title">Police &amp; Thief</h1>
+        <p class="login-subtitle">Granular Player Telemetry &amp; Live Operations</p>
+
+        <form id="admin-login-form" class="login-form" autocomplete="on">
+          <label class="field-label" for="admin-email">Admin Email</label>
+          <input
+            id="admin-email"
+            type="email"
+            class="field-input"
+            placeholder="admin@domain.com"
+            required
+            autocomplete="username"
+          />
+
+          <label class="field-label" for="admin-password">Password</label>
+          <input
+            id="admin-password"
+            type="password"
+            class="field-input"
+            placeholder="Enter password"
+            required
+            autocomplete="current-password"
+          />
+
+          <p id="login-error" class="login-error hidden"></p>
+
+          <button id="btn-login" type="submit" class="btn-primary btn-full">
+            Sign In to Analytics
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- AUTHENTICATED DASHBOARD -->
+    <div id="dashboard-view" class="dash-shell hidden">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="brand-mark">PT</div>
+          <div>
+            <div class="brand-title">
+              Police &amp; Thief <span class="brand-tag">ANALYTICS</span>
+            </div>
+            <div class="brand-sub" id="last-updated-label">Syncing live telemetry...</div>
+          </div>
+          <div class="live-pill" id="live-online-pill">
+            <span class="pulse-dot"></span>
+            <span id="topbar-online-count">0 online now</span>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="range-group" id="range-group" role="group" aria-label="Timeframe">
+            <button type="button" class="range-btn" data-days="1">24H</button>
+            <button type="button" class="range-btn" data-days="7">7D</button>
+            <button type="button" class="range-btn active" data-days="30">30D</button>
+            <button type="button" class="range-btn" data-days="0">ALL</button>
+          </div>
+
+          <button type="button" id="btn-autorefresh" class="btn-ghost active" title="Auto-refresh every 15s">
+            Live: ON
+          </button>
+          <button type="button" id="btn-refresh" class="btn-ghost">Refresh</button>
+          <button type="button" id="btn-export-csv" class="btn-ghost">Export CSV</button>
+
+          <div class="admin-user-chip">
+            <span id="admin-email-badge">—</span>
+            <button type="button" id="btn-logout" class="btn-logout">Sign Out</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="dash-main">
+        <!-- KPI STRIP -->
+        <section class="kpi-grid" id="kpi-grid">
+          <div class="kpi-card kpi-live">
+            <div class="kpi-label">Online Right Now</div>
+            <div class="kpi-value" id="kpi-online">0</div>
+            <div class="kpi-meta" id="kpi-online-meta">Active in last 2 min</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">Total Players</div>
+            <div class="kpi-value" id="kpi-total-players">0</div>
+            <div class="kpi-meta" id="kpi-total-players-meta">0 secured accounts</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">New Players</div>
+            <div class="kpi-value accent-emerald" id="kpi-new-players">0</div>
+            <div class="kpi-meta" id="kpi-new-players-meta">0 in last 24h</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">Returning Players</div>
+            <div class="kpi-value accent-sky" id="kpi-returning-players">0</div>
+            <div class="kpi-meta" id="kpi-returning-meta">0% return rate</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">Total Time Played</div>
+            <div class="kpi-value accent-violet" id="kpi-playtime">0m</div>
+            <div class="kpi-meta" id="kpi-playtime-meta">Avg 0m / player</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">Total Runs &amp; Naira</div>
+            <div class="kpi-value accent-amber" id="kpi-runs">0</div>
+            <div class="kpi-meta" id="kpi-runs-meta">₦0 total economy</div>
+          </div>
+        </section>
+
+        <!-- SECTION TABS -->
+        <nav class="section-tabs" id="section-tabs">
+          <button type="button" class="tab-btn active" data-tab="players">
+            Players Directory <span class="tab-count" id="tab-count-players">0</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="overview">
+            Charts &amp; Breakdown
+          </button>
+          <button type="button" class="tab-btn" data-tab="sessions">
+            Live &amp; Visitor Sessions <span class="tab-count" id="tab-count-sessions">0</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="runs">
+            Recent Runs <span class="tab-count" id="tab-count-runs">0</span>
+          </button>
+        </nav>
+
+        <!-- TAB 1: GRANULAR PLAYERS DIRECTORY -->
+        <section id="tab-players" class="tab-panel active">
+          <div class="panel-card">
+            <div class="toolbar">
+              <div class="toolbar-left">
+                <input
+                  id="player-search"
+                  type="search"
+                  class="search-input"
+                  placeholder="Search player name, city, device, timezone..."
+                />
+                <div class="filter-pills" id="player-filters">
+                  <button type="button" class="pill active" data-filter="all">All</button>
+                  <button type="button" class="pill" data-filter="online">🟢 Online</button>
+                  <button type="button" class="pill" data-filter="new">🆕 New (24h)</button>
+                  <button type="button" class="pill" data-filter="returning">🔁 Returning</button>
+                  <button type="button" class="pill" data-filter="secured">🔒 Secured</button>
+                </div>
+              </div>
+              <div class="toolbar-right">
+                <label class="sort-label" for="player-sort">Sort:</label>
+                <select id="player-sort" class="sort-select">
+                  <option value="last_seen_at">Last Online</option>
+                  <option value="total_play_seconds">Minutes Played</option>
+                  <option value="best_distance">Best Distance</option>
+                  <option value="games_played">Games Played</option>
+                  <option value="total_sessions">Sessions</option>
+                  <option value="total_naira">Total Naira</option>
+                  <option value="created_at">Newest Joined</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Player</th>
+                    <th>Status</th>
+                    <th>Last Online</th>
+                    <th>Minutes Played</th>
+                    <th>Sessions</th>
+                    <th>Runs</th>
+                    <th>Best / Total Dist</th>
+                    <th>Total Naira</th>
+                    <th>Last City</th>
+                    <th>Device &amp; Region</th>
+                    <th>Joined</th>
+                  </tr>
+                </thead>
+                <tbody id="players-tbody">
+                  <tr><td colspan="11" class="empty-cell">Loading players...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="table-footer" id="players-footer">Click any player row for full run-by-run &amp; session history.</div>
+          </div>
+        </section>
+
+        <!-- TAB 2: OVERVIEW CHARTS & BREAKDOWN -->
+        <section id="tab-overview" class="tab-panel hidden">
+          <div class="charts-grid-2">
+            <div class="panel-card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Daily Players: New vs Returning</h2>
+                  <p class="card-sub">Unique new signups and returning players over selected period</p>
+                </div>
+                <div class="legend">
+                  <span class="leg-item"><i class="dot dot-emerald"></i>New</span>
+                  <span class="leg-item"><i class="dot dot-sky"></i>Returning</span>
+                </div>
+              </div>
+              <div id="chart-daily-players" class="chart-box"></div>
+            </div>
+
+            <div class="panel-card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Daily Playtime (Minutes) &amp; Runs</h2>
+                  <p class="card-sub">Total tracked play minutes per day</p>
+                </div>
+                <div class="legend">
+                  <span class="leg-item"><i class="dot dot-violet"></i>Minutes</span>
+                </div>
+              </div>
+              <div id="chart-daily-playtime" class="chart-box"></div>
+            </div>
+          </div>
+
+          <div class="charts-grid-2">
+            <div class="panel-card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">West Africa City Popularity</h2>
+                  <p class="card-sub">Runs, unique players, avg distance &amp; economy per city</p>
+                </div>
+              </div>
+              <div id="city-breakdown-list" class="bar-list"></div>
+            </div>
+
+            <div class="panel-card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Top Causes of Bust</h2>
+                  <p class="card-sub">What stops players most often across runs</p>
+                </div>
+              </div>
+              <div id="bust-breakdown-list" class="bar-list"></div>
+            </div>
+          </div>
+
+          <div class="charts-grid-3">
+            <div class="panel-card">
+              <div class="card-head">
+                <h2 class="card-title">Devices &amp; OS</h2>
+              </div>
+              <div id="device-breakdown-list" class="bar-list compact"></div>
+            </div>
+
+            <div class="panel-card">
+              <div class="card-head">
+                <h2 class="card-title">Traffic Referrers</h2>
+              </div>
+              <div id="referrer-breakdown-list" class="bar-list compact"></div>
+            </div>
+
+            <div class="panel-card">
+              <div class="card-head">
+                <h2 class="card-title">Player Timezones / Regions</h2>
+              </div>
+              <div id="timezone-breakdown-list" class="bar-list compact"></div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">24-Hour Activity Distribution (UTC)</h2>
+                <p class="card-sub">Sessions &amp; runs by hour of day</p>
+              </div>
+            </div>
+            <div id="chart-hourly" class="chart-box short"></div>
+          </div>
+        </section>
+
+        <!-- TAB 3: LIVE & VISITOR SESSIONS -->
+        <section id="tab-sessions" class="tab-panel hidden">
+          <div class="panel-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Recent &amp; Active Visitor Sessions</h2>
+                <p class="card-sub">Includes both registered players and anonymous guests visiting the game</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Visitor / Player</th>
+                    <th>Type</th>
+                    <th>Live</th>
+                    <th>Duration</th>
+                    <th>Runs</th>
+                    <th>Last City</th>
+                    <th>Device / OS / Browser</th>
+                    <th>Referrer</th>
+                    <th>Timezone</th>
+                    <th>Started</th>
+                    <th>Last Ping</th>
+                  </tr>
+                </thead>
+                <tbody id="sessions-tbody">
+                  <tr><td colspan="11" class="empty-cell">No sessions recorded yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: RECENT RUNS FEED -->
+        <section id="tab-runs" class="tab-panel hidden">
+          <div class="panel-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Granular Run Log</h2>
+                <p class="card-sub">Latest completed runs with exact city, distance, Naira, duration &amp; bust cause</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Player</th>
+                    <th>City</th>
+                    <th>Distance</th>
+                    <th>Naira</th>
+                    <th>Duration</th>
+                    <th>Heat</th>
+                    <th>Perks</th>
+                    <th>Bust Reason</th>
+                  </tr>
+                </thead>
+                <tbody id="runs-tbody">
+                  <tr><td colspan="9" class="empty-cell">No granular runs recorded yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- PLAYER DEEP-DIVE SLIDE-OVER DRAWER -->
+    <div id="player-drawer-backdrop" class="drawer-backdrop hidden"></div>
+    <aside id="player-drawer" class="drawer hidden" aria-label="Player Detail">
+      <div class="drawer-header">
+        <div>
+          <h2 id="drawer-username" class="drawer-title">@player</h2>
+          <p id="drawer-subtitle" class="drawer-sub">Loading player profile...</p>
+        </div>
+        <button type="button" id="btn-close-drawer" class="btn-icon" aria-label="Close">✕</button>
+      </div>
+      <div id="drawer-body" class="drawer-body"></div>
+    </aside>
+
+    <script type="module" src="/src/admin.js"></script>
+  </body>
+</html>

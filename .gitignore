@@ -2,6 +2,7 @@ node_modules/
 dist/
 .env
 .env.local
+.admin-credentials.local.md
 .vercel/
 .DS_Store
 *.log

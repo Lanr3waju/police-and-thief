@@ -95,6 +95,7 @@ export class LagosRunnerGame {
 
     // Progression & difficulty
     this.distance = 0;
+    this.runDuration = 0;
     this.naira = 0;
     this.coinCombo = 0;
     this.coinComboTimer = 0;
@@ -721,6 +722,7 @@ export class LagosRunnerGame {
     this.policeY = 0;
 
     this.distance = 0;
+    this.runDuration = 0;
     this.naira = 0;
     this.coinCombo = 0;
     this.baseSpeed = 19.5;
@@ -1567,6 +1569,9 @@ export class LagosRunnerGame {
       naira: this.naira,
       bestDist: this.bestDist,
       perksUsed: this.perksUsed,
+      heatLevel: this.heatLevel,
+      durationSeconds: Math.round(this.runDuration),
+      cityId: this.city.id,
       reason,
       isNewRecord,
     });
@@ -1652,6 +1657,7 @@ export class LagosRunnerGame {
     else if (this.activePerk === 'suya') perkSpeedBonus = 6.5;
 
     this.currentSpeed = this.baseSpeed + perkSpeedBonus;
+    this.runDuration += dt;
     const dz = this.currentSpeed * dt;
     this.distance += dz * 0.62;
 

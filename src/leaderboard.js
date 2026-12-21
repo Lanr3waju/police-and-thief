@@ -106,7 +106,7 @@ export class LeaderboardClient {
     return res;
   }
 
-  async submitRun(distance, naira) {
+  async submitRun(distance, naira, meta = {}) {
     if (!this.hasProfile()) return { ok: false, error: 'No profile' };
     try {
       const res = await callRpc('pt_submit_run', {
@@ -114,6 +114,15 @@ export class LeaderboardClient {
         p_session_token: this.profile.session_token,
         p_distance: Math.floor(distance),
         p_naira: Math.floor(naira),
+        p_city: meta.city || 'lagos',
+        p_duration_seconds: Math.max(0, Math.round(meta.durationSeconds || 0)),
+        p_heat_reached: Math.max(1, Math.round(meta.heatReached || 1)),
+        p_perks_used: Math.max(0, Math.round(meta.perksUsed || 0)),
+        p_bust_reason: meta.bustReason || null,
+        p_session_id: meta.sessionId || null,
+        p_wallet: meta.wallet ?? null,
+        p_items_owned: meta.itemsOwned ?? null,
+        p_casualties: meta.casualties || null,
       });
       if (res.ok) {
         this._saveProfile({

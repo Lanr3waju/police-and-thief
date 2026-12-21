@@ -2,6 +2,7 @@ import './style.css';
 import { inject, track } from '@vercel/analytics';
 import { LagosRunnerGame } from './game.js';
 import { LeaderboardClient } from './leaderboard.js';
+import { TelemetryClient } from './telemetry.js';
 import { CITY_ORDER, getCityConfig } from './cities.js';
 import {
   PlayerStore,
@@ -19,6 +20,13 @@ const lb = new LeaderboardClient();
 const store = new PlayerStore();
 let selectedCityId = localStorage.getItem('pat_selected_city') || 'lagos';
 let activeShopTab = 'outfits';
+
+const telemetry = new TelemetryClient(() => ({
+  profile: lb.profile,
+  city: selectedCityId,
+  store,
+}));
+telemetry.start();
 
 let authMode = 'register'; // 'register' | 'login'
 
@@ -276,7 +284,7 @@ const ui = {
     el('pause-screen').classList.toggle('hidden', !paused);
   },
 
-  async showGameOver({ distance, naira, bestDist, reason, isNewRecord }) {
+  async showGameOver({ distance, naira, bestDist, perksUsed, heatLevel, durationSeconds, cityId, reason, isNewRecord }) {
     el('hud').classList.add('hidden');
     el('busted-reason').textContent = reason;
     el('go-distance').textContent = `${distance}m`;
@@ -299,19 +307,37 @@ const ui = {
 
     el('gameover-screen').classList.remove('hidden');
 
-    // Submit run to global Supabase leaderboard & refresh standings!
+    // Submit run + granular telemetry to Supabase & refresh standings!
+    const runCity = cityId || selectedCityId;
     track('run_completed', {
-      city: selectedCityId,
+      city: runCity,
       distance: Math.floor(distance),
       naira: Math.floor(naira),
     });
     if (lb.hasProfile()) {
-      const submitRes = await lb.submitRun(distance, naira);
+      const owned = store.data.owned || {};
+      const itemsOwned =
+        (owned.outfits?.length || 0) +
+        (owned.jewelry?.length || 0) +
+        (owned.sneakers?.length || 0) +
+        (owned.vehicles?.length || 0);
+      const submitRes = await lb.submitRun(distance, naira, {
+        city: runCity,
+        durationSeconds: durationSeconds || 0,
+        heatReached: heatLevel || 1,
+        perksUsed: perksUsed || 0,
+        bustReason: reason || null,
+        sessionId: telemetry.getSessionId(),
+        wallet: store.data.wallet,
+        itemsOwned,
+        casualties: store.data.casualties,
+      });
       if (submitRes.ok) {
         el('go-rank').textContent = `#${submitRes.rank} / ${submitRes.total_players}`;
         el('go-best').textContent = `${submitRes.best_distance}m`;
         updatePlayerBadge();
       }
+      telemetry.syncNow();
     }
     const board = await lb.getLeaderboard(10);
     if (board.ok && board.me) {
@@ -594,6 +620,7 @@ function renderCitySelector() {
       game.sfx.playCoin(3);
       game.setCity(id);
       renderCitySelector();
+      telemetry.syncNow();
       track('city_selected', { city: id });
     });
   });
@@ -644,6 +671,7 @@ el('username-form').addEventListener('submit', async (e) => {
         track('player_registered');
         el('username-modal').classList.add('hidden');
         updatePlayerBadge();
+        telemetry.syncNow();
       }
     } else {
       const res = await lb.register(username);
@@ -662,6 +690,7 @@ el('username-form').addEventListener('submit', async (e) => {
         track('player_registered');
         el('username-modal').classList.add('hidden');
         updatePlayerBadge();
+        telemetry.syncNow();
       }
     }
   } catch (err) {
