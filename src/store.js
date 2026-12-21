@@ -163,7 +163,356 @@ const BASE_VEHICLES = [
   id, name, desc, price, label, archetype, bodyColor, trimColor, rimColor, underglow,
 }));
 
+// ==================== 10 PLAYABLE THIEF / RUNNER CHARACTERS ====================
+export const THIEF_CHARACTERS = [
+  {
+    id: 'tunde_234',
+    name: 'Tunde "234"',
+    role: 'thief',
+    tag: '🇳🇬 ORIGINAL HUSTLER',
+    desc: 'Classic Lagos runner with glowing laptop & full wardrobe support',
+    price: 0,
+    skin: 0x5c3621,
+    hairStyle: 'afro_twists',
+    hairColor: 0x101114,
+    outfitMode: 'custom', // Uses equipped Shop hoodie directly!
+    prop: 'laptop',
+    jerseyNum: '234',
+    perkLabel: '⚡ +3% Speed • 💰 +5% Naira',
+    perks: { speed: 0.03, naira: 0.05 },
+  },
+  {
+    id: 'masked_9',
+    name: 'Kola "Masked 9"',
+    role: 'thief',
+    tag: '🇳🇬 SUPER STRIKER',
+    desc: 'Iconic carbon pitch mask, blonde fade & #09 national striker kit',
+    price: 0, // 2nd FREE starter so every player can test characters + perks right away!
+    skin: 0x52301d,
+    hairStyle: 'blonde_fade',
+    hairColor: 0xe6c15a,
+    faceMask: true,
+    outfitMode: 'jersey',
+    primaryHex: '#008751',
+    darkHex: '#064e3b',
+    bandHex: '#ffffff',
+    accentHex: '#ffd13b',
+    pantsHex: 0x0f172a,
+    prop: 'football',
+    jerseyNum: '09',
+    perkLabel: '⚡ +7% Sprint Speed • 🦘 +5% Jump',
+    perks: { speed: 0.07, jump: 0.05 },
+  },
+  {
+    id: 'black_star_7',
+    name: 'Kofi "Black Star 7"',
+    role: 'thief',
+    tag: '🇬🇭 ACCRA WINGER',
+    desc: 'Braided locs with gold cuffs & Ghana black-gold-red #07 kit',
+    price: 4500,
+    skin: 0x4b2a19,
+    hairStyle: 'locs_gold',
+    hairColor: 0x111114,
+    outfitMode: 'jersey',
+    primaryHex: '#111827',
+    darkHex: '#dc2626',
+    bandHex: '#facc15',
+    accentHex: '#16a34a',
+    pantsHex: 0x111827,
+    prop: 'football',
+    jerseyNum: '07',
+    perkLabel: '⚡ +5% Speed • 💨 +14% Lane Agility',
+    perks: { speed: 0.05, agility: 0.14 },
+  },
+  {
+    id: 'vibe_kid',
+    name: 'StarBoy "Vibe Kid"',
+    role: 'thief',
+    tag: '🇳🇬 LAGOS SOUNDBOY',
+    desc: 'Designer bucket hat, oval shades, sleek varsity bomber & studio mic',
+    price: 8000,
+    skin: 0x623a23,
+    hairStyle: 'bucket_hat',
+    hairColor: 0x14161c,
+    shades: true,
+    outfitMode: 'varsity',
+    primaryHex: '#18181b',
+    darkHex: '#09090b',
+    bandHex: '#ffd13b',
+    accentHex: '#ffffff',
+    pantsHex: 0x111318,
+    prop: 'mic',
+    jerseyNum: 'SB',
+    perkLabel: '💰 +16% Naira • 🧲 +12% Coin Magnet',
+    perks: { naira: 0.16, magnet: 0.12 },
+  },
+  {
+    id: 'dancehall_don',
+    name: 'Kweku "Dancehall Don"',
+    role: 'thief',
+    tag: '🇬🇭 SM-233 KING',
+    desc: 'Bleached crown high-top, dark shades, red-gold stage vest & gold mic',
+    price: 12000,
+    skin: 0x4e2d1b,
+    hairStyle: 'blonde_mohawk',
+    hairColor: 0xfacc15,
+    shades: true,
+    beard: true,
+    outfitMode: 'stage_vest',
+    primaryHex: '#b91c1c',
+    darkHex: '#111827',
+    bandHex: '#facc15',
+    accentHex: '#ffffff',
+    pantsHex: 0x111318,
+    prop: 'mic',
+    jerseyNum: '233',
+    perkLabel: '🚗 +16% GLE/Jet Rate • 💰 +10% Naira',
+    perks: { vehicleRate: 0.16, naira: 0.1 },
+  },
+  {
+    id: 'afro_queen',
+    name: 'Zara "Afro-Queen"',
+    role: 'thief',
+    tag: '🇳🇬 LAGOS DIVA',
+    desc: 'Long gold-beaded box braids, metallic rose-gold bomber & hoop earrings',
+    price: 16500,
+    skin: 0x6d4027,
+    hairStyle: 'box_braids',
+    hairColor: 0x121012,
+    hoops: true,
+    slim: true,
+    outfitMode: 'varsity',
+    primaryHex: '#be123c',
+    darkHex: '#4c0519',
+    bandHex: '#ffd23c',
+    accentHex: '#fbcfe8',
+    pantsHex: 0x18181b,
+    prop: 'mic',
+    jerseyNum: 'AQ',
+    perkLabel: '⏱️ +16% Perk Duration • 🦘 +6% Jump',
+    perks: { perkDur: 0.16, jump: 0.06 },
+  },
+  {
+    id: 'el_maestro',
+    name: 'Zizu "El Maestro"',
+    role: 'thief',
+    tag: '🌍 GOLDEN PLAYMAKER',
+    desc: 'Classic #10 white-gold retro jersey, sport headband & golden cleats',
+    price: 22000,
+    skin: 0x9b6b4c,
+    hairStyle: 'headband',
+    hairColor: 0x181512,
+    beard: true,
+    outfitMode: 'jersey',
+    primaryHex: '#f8fafc',
+    darkHex: '#1e3a8a',
+    bandHex: '#ffd13b',
+    accentHex: '#1e3a8a',
+    pantsHex: 0xf1f5f9,
+    prop: 'football',
+    jerseyNum: '10',
+    perkLabel: '🦘 +10% Jump Height • 💨 +10% Agility',
+    perks: { jump: 0.1, agility: 0.1 },
+  },
+  {
+    id: 'dj_spin',
+    name: 'DJ Spin "001"',
+    role: 'thief',
+    tag: '🇳🇬 DETTY DEC DJ',
+    desc: 'Glowing cyan DJ headphones, neon visor shades & midnight hype jacket',
+    price: 28000,
+    skin: 0x5c3621,
+    hairStyle: 'headphones',
+    hairColor: 0x101114,
+    shades: true,
+    neonVisor: 0x22d3ee,
+    outfitMode: 'varsity',
+    primaryHex: '#4c1d95',
+    darkHex: '#0f172a',
+    bandHex: '#22d3ee',
+    accentHex: '#fde047',
+    pantsHex: 0x0f172a,
+    prop: 'laptop',
+    jerseyNum: '001',
+    perkLabel: '🧲 +22% Coin Magnet • ⏱️ +12% Perks',
+    perks: { magnet: 0.22, perkDur: 0.12 },
+  },
+  {
+    id: 'afro_giant',
+    name: 'Rex "Odogwu Giant"',
+    role: 'thief',
+    tag: '🇳🇬 AFRO-FUSION GIANT',
+    desc: 'Flowing locs, full beard, fur-trimmed stage vest & massive 24K ice',
+    price: 38000,
+    skin: 0x4f2e1c,
+    hairStyle: 'long_locs',
+    hairColor: 0x101012,
+    shades: true,
+    beard: true,
+    outfitMode: 'stage_vest',
+    primaryHex: '#0f172a',
+    darkHex: '#047857',
+    bandHex: '#ffd23c',
+    accentHex: '#10b981',
+    pantsHex: 0x090b10,
+    prop: 'mic',
+    jerseyNum: 'OG',
+    perkLabel: '🚗 +22% GLE/Jet Rate • ⚡ +5% Speed',
+    perks: { vehicleRate: 0.22, speed: 0.05 },
+  },
+  {
+    id: 'alhaji_boss',
+    name: 'Chief "Alhaji Boss"',
+    role: 'thief',
+    tag: '🇳🇬 AGBADA ODOGWU',
+    desc: 'Royal white-and-24K embroidered Agbada, Fila cap & golden briefcase',
+    price: 55000,
+    skin: 0x57331e,
+    hairStyle: 'fila_cap',
+    hairColor: 0xffd23c,
+    shades: true,
+    beard: true,
+    outfitMode: 'agbada',
+    primaryHex: '#f8fafc',
+    darkHex: '#ca8a04',
+    bandHex: '#ffd23c',
+    accentHex: '#b45309',
+    pantsHex: 0xf1f5f9,
+    prop: 'briefcase',
+    jerseyNum: 'VIP',
+    perkLabel: '🚗 +25% Luxury Cars • 💰 +18% Naira',
+    perks: { vehicleRate: 0.25, naira: 0.18 },
+  },
+];
+
+// ==================== 5 PLAYABLE POLICE OFFICER CHARACTERS ====================
+export const POLICE_CHARACTERS = [
+  {
+    id: 'officer_musa',
+    name: 'Officer Musa',
+    role: 'police',
+    tag: '🇳🇬 AREA PATROL',
+    desc: 'Classic black-on-black Nigerian tactical officer with hardwood baton',
+    price: 0,
+    skin: 0x73442a,
+    uniformHex: 0x0d1018,
+    vestHex: 0x1b2232,
+    accentHex: 0xffd23c,
+    headgear: 'peaked_cap',
+    mustache: true,
+    perkLabel: '⚡ +4% Pursuit Speed • Balanced',
+    perks: { speed: 0.04, naira: 0.05 },
+  },
+  {
+    id: 'inspector_tobi',
+    name: 'Inspector Tobi "Mopol"',
+    role: 'police',
+    tag: '🇳🇬 TACTICAL SWAT',
+    desc: 'Armored ballistic helmet, tinted riot visor & heavy tactical vest',
+    price: 6000,
+    skin: 0x5c3621,
+    uniformHex: 0x090b10,
+    vestHex: 0x1e293b,
+    accentHex: 0x38bdf8,
+    headgear: 'riot_helmet',
+    perkLabel: '🛡️ Stumble Shield • ⚡ +5% Speed',
+    perks: { speed: 0.05, shield: 1 },
+  },
+  {
+    id: 'madam_ngozi',
+    name: 'Madam Ngozi',
+    role: 'police',
+    tag: '🇳🇬 TRAFFIC COMMANDER',
+    desc: 'Sharp peaked cap, back bun & high-vis neon traffic control sash',
+    price: 11000,
+    skin: 0x6a3d24,
+    uniformHex: 0x0f172a,
+    vestHex: 0xeab308,
+    accentHex: 0xfef08a,
+    headgear: 'female_cap',
+    slim: true,
+    perkLabel: '💨 +15% Lane Agility • 💰 +15% Bounty',
+    perks: { agility: 0.15, naira: 0.15 },
+  },
+  {
+    id: 'sgt_kwame',
+    name: 'Sgt. Kwame "Rapid"',
+    role: 'police',
+    tag: '🇬🇭 ACCRA RAPID UNIT',
+    desc: 'Deep navy & sky-blue rapid-response uniform with crimson tactical beret',
+    price: 18000,
+    skin: 0x4c2b1a,
+    uniformHex: 0x172554,
+    vestHex: 0x0284c7,
+    accentHex: 0xdc2626,
+    headgear: 'red_beret',
+    perkLabel: '🦘 +10% Jump Height • ⚡ +6% Speed',
+    perks: { jump: 0.1, speed: 0.06 },
+  },
+  {
+    id: 'commander_bello',
+    name: 'Commander Bello',
+    role: 'police',
+    tag: '🇳🇬 SIREN BOSS',
+    desc: 'Ceremonial Commissioner uniform, aviator shades & 24K gold braids',
+    price: 32000,
+    skin: 0x623922,
+    uniformHex: 0x0b1224,
+    vestHex: 0x1e293b,
+    accentHex: 0xffd23c,
+    headgear: 'commissioner_cap',
+    shades: true,
+    mustache: true,
+    perkLabel: '🚗 +24% Patrol Vehicles • 💰 +20% Bounty',
+    perks: { vehicleRate: 0.24, naira: 0.2 },
+  },
+];
+
+// Subtle, balanced micro-perk helper for existing Shop gear (never breaks game balance!)
+export function getGearMicroPerk(category, item) {
+  const price = Number(item?.price || 0);
+  if (price <= 0) {
+    return { label: 'Starter Gear', stats: {} };
+  }
+  // Smooth log-tier from 1 to 4 across starter -> billionaire items
+  const tier = Math.min(4, Math.max(1, Math.floor(Math.log10(price / 500 + 1) * 1.35) + 1));
+  if (category === 'sneakers') {
+    const jump = tier * 0.01; // +1% .. +4%
+    const agility = tier * 0.018; // +1.8% .. +7.2%
+    return {
+      label: `🦘 +${Math.round(jump * 100)}% Jump • 💨 +${Math.round(agility * 100)}% Agility`,
+      stats: { jump, agility },
+    };
+  }
+  if (category === 'outfits') {
+    const speed = tier * 0.008; // +0.8% .. +3.2%
+    const perkDur = tier * 0.02; // +2% .. +8%
+    return {
+      label: `⚡ +${(speed * 100).toFixed(1)}% Speed • ⏱️ +${Math.round(perkDur * 100)}% Perks`,
+      stats: { speed, perkDur },
+    };
+  }
+  if (category === 'jewelry') {
+    const naira = tier * 0.03; // +3% .. +12%
+    const magnet = tier * 0.03; // +3% .. +12%
+    return {
+      label: `💰 +${Math.round(naira * 100)}% Naira • 🧲 +${Math.round(magnet * 100)}% Magnet`,
+      stats: { naira, magnet },
+    };
+  }
+  if (category === 'vehicles') {
+    const vehicleRate = tier * 0.035; // +3.5% .. +14%
+    return {
+      label: `🚗 +${Math.round(vehicleRate * 100)}% Vehicle Spawn Bonus`,
+      stats: { vehicleRate },
+    };
+  }
+  return { label: '', stats: {} };
+}
+
 export const SHOP_CATALOG = {
+  thiefChars: THIEF_CHARACTERS,
+  policeChars: POLICE_CHARACTERS,
   outfits: BASE_OUTFITS,
   jewelry: BASE_JEWELRY,
   sneakers: BASE_SNEAKERS,
@@ -254,17 +603,23 @@ function buildPrestigeItem(category, tier) {
 
 function defaultState() {
   return {
+    role: 'thief', // 'thief' | 'police'
+    arrests: 0,
     wallet: 0,
     extraLives: 0,
     customPlateUnlocked: false,
     plateText: 'EKO 234',
     owned: {
+      thiefChars: ['tunde_234', 'masked_9'],
+      policeChars: ['officer_musa'],
       outfits: ['lagos_green'],
       jewelry: ['classic_gold'],
       sneakers: ['white_gold'],
       vehicles: ['gle_black'],
     },
     equipped: {
+      thiefChar: 'tunde_234',
+      policeChar: 'officer_musa',
       outfit: 'lagos_green',
       jewelry: 'classic_gold',
       sneaker: 'white_gold',
@@ -316,6 +671,9 @@ export class PlayerStore {
    */
   getCategoryItems(category) {
     const base = SHOP_CATALOG[category] || [];
+    if (category === 'thiefChars' || category === 'policeChars') {
+      return base;
+    }
     const ownedList = this.data.owned[category] || [];
 
     // Find highest owned prestige tier in this category
@@ -379,13 +737,31 @@ export class PlayerStore {
     return { ok: true, reward: m.reward };
   }
 
+  setRole(role) {
+    this.data.role = role === 'police' ? 'police' : 'thief';
+    this._save();
+  }
+
+  getRole() {
+    return this.data.role === 'police' ? 'police' : 'thief';
+  }
+
+  recordArrest() {
+    this.data.arrests = (this.data.arrests || 0) + 1;
+    this._save();
+  }
+
   buyOrEquip(category, itemId) {
     const list = this.getCategoryItems(category);
     const item = list.find((i) => i.id === itemId);
     if (!item) return { ok: false, error: 'Item not found' };
 
     const equipKey =
-      category === 'outfits'
+      category === 'thiefChars'
+        ? 'thiefChar'
+        : category === 'policeChars'
+        ? 'policeChar'
+        : category === 'outfits'
         ? 'outfit'
         : category === 'jewelry'
         ? 'jewelry'
@@ -393,8 +769,10 @@ export class PlayerStore {
         ? 'sneaker'
         : 'vehicle';
 
+    if (!this.data.owned[category]) this.data.owned[category] = [];
     const ownedList = this.data.owned[category];
-    if (ownedList.includes(itemId)) {
+    if (ownedList.includes(itemId) || item.price === 0) {
+      if (!ownedList.includes(itemId)) ownedList.push(itemId);
       this.data.equipped[equipKey] = itemId;
       this._save();
       return { ok: true, action: 'equipped', item };
@@ -453,12 +831,52 @@ export class PlayerStore {
   }
 
   getEquippedSpecs() {
+    const thiefChar =
+      THIEF_CHARACTERS.find((c) => c.id === this.data.equipped.thiefChar) || THIEF_CHARACTERS[0];
+    const policeChar =
+      POLICE_CHARACTERS.find((c) => c.id === this.data.equipped.policeChar) || POLICE_CHARACTERS[0];
+    const outfit = this.findItem('outfits', this.data.equipped.outfit);
+    const jewelry = this.findItem('jewelry', this.data.equipped.jewelry);
+    const sneaker = this.findItem('sneakers', this.data.equipped.sneaker);
+    const vehicle = this.findItem('vehicles', this.data.equipped.vehicle);
     return {
-      outfit: this.findItem('outfits', this.data.equipped.outfit),
-      jewelry: this.findItem('jewelry', this.data.equipped.jewelry),
-      sneaker: this.findItem('sneakers', this.data.equipped.sneaker),
-      vehicle: this.findItem('vehicles', this.data.equipped.vehicle),
+      role: this.getRole(),
+      thiefChar,
+      policeChar,
+      outfit,
+      jewelry,
+      sneaker,
+      vehicle,
       plateText: this.data.plateText || 'EKO 234',
+    };
+  }
+
+  /**
+   * Computes balanced, strictly-capped gameplay micro-perks from the active Character + equipped Gear!
+   * Subtle enough to keep Thief vs Police 100% fair and ready for live 1v1 multiplayer.
+   */
+  getActiveStatBonuses(roleOverride = null) {
+    const specs = this.getEquippedSpecs();
+    const activeRole = roleOverride || specs.role;
+    const char = activeRole === 'police' ? specs.policeChar : specs.thiefChar;
+    const cp = char?.perks || {};
+
+    const oStats = getGearMicroPerk('outfits', specs.outfit).stats;
+    const sStats = getGearMicroPerk('sneakers', specs.sneaker).stats;
+    const jStats = getGearMicroPerk('jewelry', specs.jewelry).stats;
+    const vStats = getGearMicroPerk('vehicles', specs.vehicle).stats;
+
+    return {
+      speedMult: 1 + Math.min(0.11, (cp.speed || 0) + (oStats.speed || 0)),
+      jumpMult: 1 + Math.min(0.13, (cp.jump || 0) + (sStats.jump || 0)),
+      laneSnapMult: 1 + Math.min(0.22, (cp.agility || 0) + (sStats.agility || 0)),
+      nairaMult: 1 + Math.min(0.35, (cp.naira || 0) + (jStats.naira || 0)),
+      vehicleRateMult: 1 + Math.min(0.42, (cp.vehicleRate || 0) + (vStats.vehicleRate || 0)),
+      perkDurMult: 1 + Math.min(0.28, (cp.perkDur || 0) + (oStats.perkDur || 0)),
+      magnetBonus: Math.min(0.55, ((cp.magnet || 0) + (jStats.magnet || 0)) * 1.4),
+      stumbleShield: cp.shield || 0,
+      charName: char?.name || 'Runner',
+      perkSummary: char?.perkLabel || '',
     };
   }
 }

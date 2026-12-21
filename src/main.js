@@ -7,6 +7,9 @@ import { CITY_ORDER, getCityConfig } from './cities.js';
 import {
   PlayerStore,
   SHOP_CATALOG,
+  THIEF_CHARACTERS,
+  POLICE_CHARACTERS,
+  getGearMicroPerk,
   CASUALTY_MILESTONES,
   EXTRA_LIFE_PRICE,
   CUSTOM_PLATE_PRICE,
@@ -19,7 +22,7 @@ const el = (id) => document.getElementById(id);
 const lb = new LeaderboardClient();
 const store = new PlayerStore();
 let selectedCityId = localStorage.getItem('pat_selected_city') || 'lagos';
-let activeShopTab = 'outfits';
+let activeShopTab = 'thiefChars';
 
 const telemetry = new TelemetryClient(() => ({
   profile: lb.profile,
@@ -58,6 +61,67 @@ function updateWalletUI() {
     badge.textContent = String(unclaimed);
     badge.classList.toggle('hidden', unclaimed <= 0);
   }
+
+  const arrests = store.data.arrests || 0;
+  const aWrap = el('start-arrests-wrap');
+  const aSep = el('start-arrests-sep');
+  const aVal = el('start-arrests');
+  const showArrests = arrests > 0 || store.getRole() === 'police';
+  if (aVal) aVal.textContent = String(arrests);
+  if (aWrap) aWrap.classList.toggle('hidden', !showArrests);
+  if (aSep) aSep.classList.toggle('hidden', !showArrests);
+}
+
+function updateRoleAndCharacterUI() {
+  const role = store.getRole();
+  const isPolice = role === 'police';
+  const specs = store.getEquippedSpecs();
+  const activeChar = isPolice ? specs.policeChar : specs.thiefChar;
+  const city = getCityConfig(selectedCityId);
+
+  el('btn-role-thief')?.classList.toggle('active', !isPolice);
+  el('btn-role-thief')?.setAttribute('aria-pressed', String(!isPolice));
+  el('btn-role-police')?.classList.toggle('active', isPolice);
+  el('btn-role-police')?.setAttribute('aria-pressed', String(isPolice));
+
+  const nameEl = el('active-char-name');
+  if (nameEl) {
+    nameEl.textContent = `${isPolice ? '👮' : '🏃'} ${activeChar.name}`;
+  }
+  const perkEl = el('active-char-perk');
+  if (perkEl) {
+    const bonuses = store.getActiveStatBonuses(role);
+    const gearBoosts = [];
+    const spdPct = Math.round((bonuses.speedMult - 1) * 100);
+    const jmpPct = Math.round((bonuses.jumpMult - 1) * 100);
+    const carPct = Math.round((bonuses.vehicleRateMult - 1) * 100);
+    const naiPct = Math.round((bonuses.nairaMult - 1) * 100);
+    if (spdPct > 0) gearBoosts.push(`⚡+${spdPct}%`);
+    if (jmpPct > 0) gearBoosts.push(`🦘+${jmpPct}%`);
+    if (carPct > 0) gearBoosts.push(`🚗+${carPct}%`);
+    if (naiPct > 0) gearBoosts.push(`💰+${naiPct}%`);
+    if (bonuses.stumbleShield > 0) gearBoosts.push('🛡️Shield');
+    perkEl.textContent = gearBoosts.length ? gearBoosts.join(' • ') : activeChar.perkLabel;
+  }
+
+  const subEl = el('city-header-sub');
+  if (subEl) {
+    subEl.textContent = isPolice
+      ? 'Hit the siren. Dodge traffic. Catch the fleeing suspect!'
+      : 'Click the laptop. Grab the cash. Outrun the boys in black.';
+  }
+
+  const playBtn = el('btn-play');
+  if (playBtn) playBtn.classList.toggle('police-mode', isPolice);
+  const playIcon = el('btn-play-icon');
+  if (playIcon) playIcon.textContent = isPolice ? '🚔' : '💻';
+  const playText = el('btn-play-text');
+  if (playText) {
+    playText.textContent = isPolice
+      ? `CHASE AS POLICE • ${city.shortLabel}`
+      : `PLAY AS THIEF • ${city.shortLabel}`;
+  }
+  updateWalletUI();
 }
 
 function updatePlayerBadge() {
@@ -203,6 +267,22 @@ const ui = {
     updateWalletUI();
   },
 
+  updateArrestsHUD(count, show) {
+    const pill = el('hud-arrests-pill');
+    const val = el('hud-arrests');
+    if (pill && val) {
+      const prev = parseInt(val.textContent || '0', 10);
+      val.textContent = String(count || 0);
+      pill.classList.toggle('hidden', !show);
+      if (show && count > prev) {
+        pill.classList.remove('pulse');
+        void pill.offsetWidth;
+        pill.classList.add('pulse');
+      }
+    }
+    updateWalletUI();
+  },
+
   hideStartPrompt() {
     el('intro-cta-box').classList.add('hidden');
   },
@@ -218,6 +298,7 @@ const ui = {
     el('hud').classList.remove('hidden');
     this.setHeat(1);
     this.updateLivesHUD(store.data.extraLives);
+    this.updateArrestsHUD(0, store.getRole() === 'police');
   },
 
   updateStats(distance, naira) {
@@ -250,7 +331,10 @@ const ui = {
     }
     const playText = el('btn-play-text');
     if (playText) {
-      playText.textContent = `PLAY IN ${city.shortLabel}`;
+      playText.textContent =
+        store.getRole() === 'police'
+          ? `CHASE AS POLICE • ${city.shortLabel}`
+          : `PLAY AS THIEF • ${city.shortLabel}`;
     }
     const nextId = CITY_ORDER[(idx + 1) % CITY_ORDER.length];
     const nextCity = getCityConfig(nextId);
@@ -269,7 +353,7 @@ const ui = {
     el('casualties-modal').classList.add('hidden');
     el('intro-cta-box').classList.remove('hidden');
     el('start-screen').classList.remove('hidden');
-    updateWalletUI();
+    updateRoleAndCharacterUI();
   },
 
   setVignette(mode) {
@@ -301,8 +385,37 @@ const ui = {
     el('pause-screen').classList.toggle('hidden', !paused);
   },
 
-  async showGameOver({ distance, naira, bestDist, perksUsed, heatLevel, durationSeconds, cityId, reason, isNewRecord }) {
+  async showGameOver({
+    distance,
+    naira,
+    bestDist,
+    perksUsed,
+    heatLevel,
+    durationSeconds,
+    cityId,
+    role,
+    arrests,
+    reason,
+    isNewRecord,
+  }) {
+    const isCop = role === 'police';
     el('hud').classList.add('hidden');
+    const stamp = el('busted-stamp');
+    if (stamp) {
+      stamp.textContent = isCop ? 'SUSPECT ESCAPED!' : 'BUSTED!';
+      stamp.classList.toggle('police-stamp', isCop);
+    }
+    const arrestsBadge = el('go-arrests-badge');
+    if (arrestsBadge) {
+      const aCount = arrests || 0;
+      arrestsBadge.textContent = `🚔 ${aCount} SUSPECT${aCount === 1 ? '' : 'S'} ARRESTED THIS RUN`;
+      arrestsBadge.classList.toggle('hidden', !isCop);
+    }
+    const nairaLbl = el('go-naira-label');
+    if (nairaLbl) nairaLbl.textContent = isCop ? 'BOUNTY EARNED' : 'NAIRA GRABBED';
+    const retryBtn = el('btn-retry');
+    if (retryBtn) retryBtn.textContent = isCop ? 'PATROL AGAIN' : 'RUN AGAIN';
+
     el('busted-reason').textContent = reason;
     el('go-distance').textContent = `${distance}m`;
     el('go-naira').textContent = `₦${naira.toLocaleString()}`;
@@ -436,9 +549,11 @@ function renderShopModal() {
     t.classList.toggle('active', t.getAttribute('data-tab') === activeShopTab);
   });
 
-  // Live 3D showroom preview: show rotating Car on Cars/Plate tabs, or Thief on Outfit/Jewelry/Kicks tabs!
+  // Live 3D showroom preview: Car on Cars/Plate tabs, Police on Police tab, Thief on Runners/Gear tabs!
   const showCar = activeShopTab === 'vehicles' || activeShopTab === 'extras';
-  game.setGaragePreview(showCar);
+  const previewRole =
+    activeShopTab === 'policeChars' ? 'police' : activeShopTab === 'thiefChars' ? 'thief' : null;
+  game.setGaragePreview(showCar, previewRole);
 
   const container = el('shop-content');
 
@@ -508,8 +623,13 @@ function renderShopModal() {
 
   const items = store.getCategoryItems(activeShopTab);
   const ownedList = store.data.owned[activeShopTab] || [];
+  const isCharTab = activeShopTab === 'thiefChars' || activeShopTab === 'policeChars';
   const equipKey =
-    activeShopTab === 'outfits'
+    activeShopTab === 'thiefChars'
+      ? 'thiefChar'
+      : activeShopTab === 'policeChars'
+      ? 'policeChar'
+      : activeShopTab === 'outfits'
       ? 'outfit'
       : activeShopTab === 'jewelry'
       ? 'jewelry'
@@ -517,9 +637,13 @@ function renderShopModal() {
       ? 'sneaker'
       : 'vehicle';
 
+  const countSuffix = isCharTab
+    ? `${SHOP_CATALOG[activeShopTab].length} Playable Icons`
+    : `${SHOP_CATALOG[activeShopTab].length}+ (∞ Endless)`;
+
   const metaHtml = `
     <div class="shop-meta-bar">
-      <span>OWNED: <strong>${ownedList.length}</strong> / ${SHOP_CATALOG[activeShopTab].length}+ (∞ Endless)</span>
+      <span>OWNED: <strong>${ownedList.length}</strong> / ${countSuffix}</span>
       <span>Tap 👁️ to preview in 3D</span>
     </div>
   `;
@@ -528,7 +652,7 @@ function renderShopModal() {
     metaHtml +
     items
       .map((item, idx) => {
-        const owned = ownedList.includes(item.id);
+        const owned = ownedList.includes(item.id) || item.price === 0;
         const equipped = store.data.equipped[equipKey] === item.id;
         const canAfford = store.data.wallet >= item.price;
         const btnClass = equipped ? 'active' : owned ? 'equip' : canAfford ? 'buy' : 'buy locked-price';
@@ -538,11 +662,29 @@ function renderShopModal() {
           ? 'EQUIP'
           : `₦${item.price.toLocaleString()}`;
 
+        const tagHtml =
+          isCharTab && item.tag
+            ? `<div class="shop-char-tag ${activeShopTab === 'policeChars' ? 'police' : ''}">${escapeHtml(item.tag)}</div>`
+            : '';
+
+        let perkHtml = '';
+        if (isCharTab && item.perkLabel) {
+          perkHtml = `<div class="shop-perk-pill">${escapeHtml(item.perkLabel)}</div>`;
+        } else if (!isCharTab) {
+          const micro = getGearMicroPerk(activeShopTab, item);
+          if (micro && micro.label) {
+            const cls = item.price <= 0 ? 'starter' : 'gear';
+            perkHtml = `<div class="shop-perk-pill ${cls}">${escapeHtml(micro.label)}</div>`;
+          }
+        }
+
         return `
           <div class="shop-item-card ${equipped ? 'equipped' : ''}">
             <div class="shop-item-left">
-              <div class="shop-item-name"><span class="shop-tier-num">#${idx + 1}</span> ${item.name}</div>
-              <div class="shop-item-desc">${item.desc}</div>
+              ${tagHtml}
+              <div class="shop-item-name"><span class="shop-tier-num">#${idx + 1}</span> ${escapeHtml(item.name)}</div>
+              <div class="shop-item-desc">${escapeHtml(item.desc)}</div>
+              ${perkHtml}
             </div>
             <div class="shop-item-actions">
               <button type="button" class="shop-preview-btn" data-preview-id="${item.id}" title="Preview in 3D">👁️</button>
@@ -561,7 +703,7 @@ function renderShopModal() {
       const item = items.find((x) => x.id === id);
       if (!item) return;
       const previewSpecs = { ...store.getEquippedSpecs(), [equipKey]: item };
-      game.applyCosmetics(showCar, previewSpecs);
+      game.applyCosmetics(showCar, previewSpecs, previewRole);
       showShopMessage(`👁️ Previewing ${item.name} in 3D!`);
     });
   });
@@ -574,16 +716,23 @@ function renderShopModal() {
         showShopMessage(res.error, true);
         return;
       }
+      // Equipping a Runner or Police character automatically activates that role so it's ready to play!
+      if (activeShopTab === 'thiefChars' && store.getRole() !== 'thief') {
+        game.setRole('thief');
+      } else if (activeShopTab === 'policeChars' && store.getRole() !== 'police') {
+        game.setRole('police');
+      }
       game.unlockAudio();
       if (res.action === 'bought') {
         game.sfx.playMoneyBurst();
-        showShopMessage(`🎉 Purchased & equipped ${res.item.name}!`);
+        showShopMessage(`🎉 Unlocked & equipped ${res.item.name}!`);
         track('shop_item_bought', { category: activeShopTab, id });
       } else {
         game.sfx.playCoin(3);
         showShopMessage(`✅ Equipped ${res.item.name}!`);
       }
-      game.applyCosmetics(showCar);
+      game.applyCosmetics(showCar, null, previewRole);
+      updateRoleAndCharacterUI();
       renderShopModal();
     });
   });
@@ -614,6 +763,7 @@ function selectCity(id, startImmediately = false) {
   game.sfx.playCoin(3);
   game.setCity(id);
   renderCitySelector();
+updateRoleAndCharacterUI();
   renderCitiesShowcaseModal();
   telemetry.syncNow();
   track('city_selected', { city: id });
@@ -703,6 +853,7 @@ el('city-country-tabs')?.querySelectorAll('.shop-tab').forEach((tab) => {
 });
 
 renderCitySelector();
+updateRoleAndCharacterUI();
 
 // Unlock Web Audio + preload Nigerian voiceovers immediately on ANY first user gesture!
 ['pointerdown', 'touchstart', 'keydown'].forEach((evt) => {
@@ -847,15 +998,36 @@ el('btn-close-lb').addEventListener('click', () => el('leaderboard-modal').class
 el('btn-open-casualties').addEventListener('click', openCasualtiesModal);
 el('btn-cas-go').addEventListener('click', openCasualtiesModal);
 el('btn-close-casualties').addEventListener('click', () => el('casualties-modal').classList.add('hidden'));
+el('btn-open-chars')?.addEventListener('click', () => {
+  openShopModal(store.getRole() === 'police' ? 'policeChars' : 'thiefChars');
+});
+el('active-char-pill')?.addEventListener('click', () => {
+  openShopModal(store.getRole() === 'police' ? 'policeChars' : 'thiefChars');
+});
+el('btn-role-thief')?.addEventListener('click', () => {
+  game.unlockAudio();
+  game.sfx.playCoin(2);
+  game.setRole('thief');
+  updateRoleAndCharacterUI();
+  track('role_selected', { role: 'thief' });
+});
+el('btn-role-police')?.addEventListener('click', () => {
+  game.unlockAudio();
+  game.sfx.playCoin(4);
+  game.setRole('police');
+  updateRoleAndCharacterUI();
+  track('role_selected', { role: 'police' });
+});
 el('btn-open-shop').addEventListener('click', () => openShopModal('outfits'));
 el('btn-shop-go').addEventListener('click', () => {
   game.returnToMenu();
-  openShopModal('outfits');
+  openShopModal(store.getRole() === 'police' ? 'policeChars' : 'thiefChars');
 });
 el('btn-close-shop').addEventListener('click', () => {
   el('shop-modal').classList.add('hidden');
-  // Restore actually equipped cosmetics (clears any temporary 3D try-on preview)
+  // Restore actually equipped cosmetics & active role (clears any temporary 3D try-on preview)
   game.applyCosmetics(false);
+  updateRoleAndCharacterUI();
 });
 el('btn-switch-user').addEventListener('click', () => {
   lb.signOut();

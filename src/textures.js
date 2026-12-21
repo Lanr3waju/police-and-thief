@@ -448,11 +448,13 @@ export function createLaptopScreenTexture() {
 /**
  * Streetwear Jersey / Hoodie Texture ("234" print + fabric weave, supports any Shop Outfit!)
  */
-export function createThiefHoodieTexture(outfit = null) {
-  const bg = outfit?.hoodieHex || '#00a859';
+export function createThiefHoodieTexture(outfit = null, jerseyNum = '234') {
+  const bg = outfit?.hoodieHex || outfit?.primaryHex || '#00a859';
   const band = outfit?.bandHex || '#ffffff';
   const accent = outfit?.accentHex || '#ffd13b';
-  const numColor = bg === '#111318' ? '#19e07e' : bg === '#f8fafc' ? '#b45309' : '#063d20';
+  const isLightBg = bg === '#f8fafc' || bg === '#ffffff' || bg === '#fef9c3';
+  const isDarkBg = bg === '#111318' || bg === '#111827' || bg === '#18181b' || bg === '#0f172a' || bg === '#09090b';
+  const numColor = isDarkBg ? '#ffd13b' : isLightBg ? '#1e3a8a' : '#fef08a';
 
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -472,11 +474,12 @@ export function createThiefHoodieTexture(outfit = null) {
   ctx.fillRect(0, 66, 256, 8);
 
   ctx.fillStyle = numColor;
-  ctx.font = 'bold 44px sans-serif';
+  ctx.font = 'bold 48px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('234', 128, 166);
+  ctx.fillText(String(jerseyNum || '234'), 128, 168);
 
   const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 8;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }

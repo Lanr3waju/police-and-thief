@@ -37,6 +37,10 @@
               <span class="naira-symbol">₦</span>
               <span id="hud-naira" class="stat-value">0</span>
             </div>
+            <div id="hud-arrests-pill" class="stat-pill arrests-pill hidden">
+              <span>🚔</span>
+              <span id="hud-arrests" class="stat-value">0</span>
+            </div>
             <div id="hud-lives-pill" class="stat-pill lives-pill hidden">
               <span>❤️</span>
               <span id="hud-lives" class="stat-value">0</span>
@@ -90,7 +94,8 @@
             </div>
           </div>
           <div class="menu-nav-row">
-            <button id="btn-open-shop" class="nav-chip-btn shop-chip">🛍️ SHOP &amp; GARAGE</button>
+            <button id="btn-open-chars" class="nav-chip-btn chars-chip">👤 CHARACTERS</button>
+            <button id="btn-open-shop" class="nav-chip-btn shop-chip">🛍️ SHOP</button>
             <button id="btn-open-casualties" class="nav-chip-btn cas-chip">
               🚨 CASUALTIES <span id="cas-badge" class="notif-dot hidden">!</span>
             </button>
@@ -111,6 +116,25 @@
         </div>
 
         <div class="intro-prompt-box" id="intro-cta-box">
+          <!-- Playable Role Toggle (Thief vs Police) + Active Character & Perk Strip -->
+          <div class="role-char-panel">
+            <div class="role-toggle-bar" role="radiogroup" aria-label="Select Role">
+              <button type="button" id="btn-role-thief" class="role-btn active" data-role="thief" aria-pressed="true">
+                🏃 PLAY AS THIEF
+              </button>
+              <button type="button" id="btn-role-police" class="role-btn" data-role="police" aria-pressed="false">
+                👮 PLAY AS POLICE
+              </button>
+            </div>
+            <button type="button" id="active-char-pill" class="active-char-strip" title="Switch Character & Perks">
+              <div class="active-char-info">
+                <span id="active-char-name" class="active-char-name">👤 Tunde "234"</span>
+                <span id="active-char-perk" class="active-char-perk">⚡ +3% Speed • 💰 +5% Naira</span>
+              </div>
+              <span class="active-char-cta">15 CHARS ▸</span>
+            </button>
+          </div>
+
           <!-- Unmistakable 9-City West Africa Destination Picker (All 9 visible at a glance!) -->
           <div class="city-selector-wrap">
             <div class="city-selector-header">
@@ -124,13 +148,15 @@
           </div>
 
           <button id="btn-play" class="cta-btn">
-            <span class="cta-icon">💻</span>
-            <span id="btn-play-text" class="cta-text">PLAY IN LAGOS</span>
+            <span id="btn-play-icon" class="cta-icon">💻</span>
+            <span id="btn-play-text" class="cta-text">PLAY AS THIEF • LAGOS</span>
           </button>
           <div class="best-row" id="start-best-row">
             <span>BEST RUN: <strong id="start-best-dist">0m</strong></span>
             <span>•</span>
             <span>WALLET: <strong id="start-best-naira">₦0</strong></span>
+            <span id="start-arrests-sep" class="hidden">•</span>
+            <span id="start-arrests-wrap" class="hidden">ARRESTS: <strong id="start-arrests">0</strong></span>
           </div>
           <div class="controls-hint">
             <span>⬅️ ➡️ Swipe / A D: Lanes</span>
@@ -263,7 +289,9 @@
           </div>
 
           <div class="shop-tabs" id="shop-tabs">
-            <button type="button" class="shop-tab active" data-tab="outfits">👕 Outfits</button>
+            <button type="button" class="shop-tab active" data-tab="thiefChars">🏃 Runners (10)</button>
+            <button type="button" class="shop-tab" data-tab="policeChars">👮 Police (5)</button>
+            <button type="button" class="shop-tab" data-tab="outfits">👕 Outfits</button>
             <button type="button" class="shop-tab" data-tab="jewelry">💎 Jewelry</button>
             <button type="button" class="shop-tab" data-tab="sneakers">👟 Kicks</button>
             <button type="button" class="shop-tab" data-tab="vehicles">🏎️ Cars</button>
@@ -310,8 +338,9 @@
       <!-- Game Over / Busted Screen + Global Rank & Password Lock -->
       <div id="gameover-screen" class="modal-overlay hidden">
         <div class="modal-card busted-card">
-          <div class="busted-stamp">BUSTED!</div>
+          <div id="busted-stamp" class="busted-stamp">BUSTED!</div>
           <p id="busted-reason" class="modal-sub">Caught by the Lagos Patrol!</p>
+          <div id="go-arrests-badge" class="arrests-badge hidden">🚔 0 SUSPECTS ARRESTED</div>
 
           <div class="summary-grid">
             <div class="summary-item">
@@ -319,7 +348,7 @@
               <span id="go-distance" class="s-val">0m</span>
             </div>
             <div class="summary-item">
-              <span class="s-label">NAIRA GRABBED</span>
+              <span id="go-naira-label" class="s-label">NAIRA GRABBED</span>
               <span id="go-naira" class="s-val gold">₦0</span>
             </div>
             <div class="summary-item">

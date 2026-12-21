@@ -494,6 +494,7 @@ export function makeSignTexture(text, bg = '#0f6a3b', fg = '#ffffff', subtext = 
  * NEXT-LEVEL SCULPTED 3D Thief (Supports Shop Outfits, Jewelry, Sneakers & Glowing Laptop!)
  */
 export function createThiefCharacter(cosmetics = null) {
+  const char = cosmetics?.thiefChar || null;
   const outfit = cosmetics?.outfit || null;
   const jewelry = cosmetics?.jewelry || {
     id: 'classic_gold',
@@ -504,25 +505,33 @@ export function createThiefCharacter(cosmetics = null) {
   };
   const sneaker = cosmetics?.sneaker || null;
 
-  const hoodieMat = outfit
+  // Use character's iconic jersey/stage/Agbada colors for distinct characters, or equipped Shop outfit for Tunde "234"!
+  const useCharFit = Boolean(char && char.outfitMode && char.outfitMode !== 'custom');
+  const fitSource = useCharFit ? char : outfit;
+  const jerseyNum = char?.jerseyNum || '234';
+  const skinMat = char?.skin
+    ? new THREE.MeshStandardMaterial({ color: char.skin, roughness: 0.48, metalness: 0.05 })
+    : MATS.skinDark;
+
+  const hoodieMat = fitSource
     ? new THREE.MeshStandardMaterial({
-        map: createThiefHoodieTexture(outfit),
-        roughness: 0.52,
-        metalness: outfit.price >= 200000 ? 0.35 : 0.06,
+        map: createThiefHoodieTexture(fitSource, jerseyNum),
+        roughness: char?.outfitMode === 'agbada' ? 0.38 : 0.52,
+        metalness: (outfit?.price || 0) >= 200000 || char?.outfitMode === 'agbada' ? 0.25 : 0.06,
       })
     : MATS.thiefHoodie;
-  const hoodieSolidMat = outfit
+  const hoodieSolidMat = fitSource
     ? new THREE.MeshStandardMaterial({
-        color: outfit.hoodieHex,
+        color: fitSource.hoodieHex || fitSource.primaryHex || '#00a859',
         roughness: 0.5,
-        metalness: outfit.price >= 200000 ? 0.35 : 0.06,
+        metalness: (outfit?.price || 0) >= 200000 ? 0.35 : 0.06,
       })
     : MATS.thiefHoodieSolid;
-  const hoodieDarkMat = outfit
-    ? new THREE.MeshStandardMaterial({ color: outfit.darkHex, roughness: 0.58 })
+  const hoodieDarkMat = fitSource
+    ? new THREE.MeshStandardMaterial({ color: fitSource.darkHex || '#00753c', roughness: 0.58 })
     : MATS.thiefHoodieDark;
-  const pantsMat = outfit
-    ? new THREE.MeshStandardMaterial({ color: outfit.pantsHex, roughness: 0.6 })
+  const pantsMat = fitSource
+    ? new THREE.MeshStandardMaterial({ color: fitSource.pantsHex ?? 0x181d26, roughness: 0.6 })
     : MATS.thiefPants;
   const shoeUpperMat = sneaker
     ? new THREE.MeshStandardMaterial({
@@ -577,42 +586,76 @@ export function createThiefCharacter(cosmetics = null) {
   pelvis.position.y = 0.94;
   bodyPivot.add(pelvis);
 
-  const torso = new THREE.Mesh(createSculptedTorsoGeometry(1.05, 0.69, 0.69), hoodieMat);
+  const torsoScaleX = char?.slim ? 0.92 : char?.outfitMode === 'agbada' ? 1.18 : 1.05;
+  const torso = new THREE.Mesh(createSculptedTorsoGeometry(torsoScaleX, 0.69, 0.69), hoodieMat);
   torso.position.y = 1.02;
   bodyPivot.add(torso);
 
-  // Hoodie ribbed waist hem & 3D kangaroo front pocket
-  const waistHem = new THREE.Mesh(new THREE.TorusGeometry(0.228, 0.036, 10, 24), hoodieDarkMat);
-  waistHem.rotation.x = Math.PI / 2;
-  waistHem.scale.set(1.06, 0.72, 1);
-  waistHem.position.y = 1.05;
-  bodyPivot.add(waistHem);
+  // Character-specific outfit geometry flourishes (Agbada flowing wings, Stage fur collar, Footballer kit vs Street Hoodie!)
+  if (char?.outfitMode === 'agbada') {
+    // Flowing Royal Embroidered Nigerian Agbada Cape & Gold Chest Placket!
+    const robeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42 });
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.62, 18), robeMat);
+    skirt.scale.set(1.15, 1, 0.72);
+    skirt.position.set(0, 0.98, 0);
+    bodyPivot.add(skirt);
+    [-0.31, 0.31].forEach((sx) => {
+      const drape = new THREE.Mesh(new THREE.CapsuleGeometry(0.145, 0.44, 10, 16), robeMat);
+      drape.scale.set(1.02, 1.0, 0.82);
+      drape.position.set(sx, 1.36, -0.01);
+      drape.rotation.z = sx > 0 ? -0.22 : 0.22;
+      bodyPivot.add(drape);
+    });
+    const embroidery = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.04, 0.4, 8), MATS.gold);
+    embroidery.scale.set(1.0, 1.0, 0.25);
+    embroidery.position.set(0, 1.41, 0.212);
+    bodyPivot.add(embroidery);
+  } else if (char?.outfitMode === 'stage_vest') {
+    // Afro-Giant / Dancehall Don Fur-Trimmed Open Stage Collar!
+    const furMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.92 });
+    const furCollar = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.068, 10, 22), furMat);
+    furCollar.rotation.x = Math.PI / 2 + 0.22;
+    furCollar.position.set(0, 1.66, -0.02);
+    bodyPivot.add(furCollar);
+  } else if (char?.outfitMode !== 'jersey') {
+    // Hoodie ribbed waist hem, kangaroo pocket, hood collar & drawstrings
+    const waistHem = new THREE.Mesh(new THREE.TorusGeometry(0.228, 0.036, 10, 24), hoodieDarkMat);
+    waistHem.rotation.x = Math.PI / 2;
+    waistHem.scale.set(1.06, 0.72, 1);
+    waistHem.position.y = 1.05;
+    bodyPivot.add(waistHem);
 
-  const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.16, 0.05), hoodieDarkMat);
-  pouch.position.set(0, 1.18, 0.17);
-  bodyPivot.add(pouch);
+    const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.16, 0.05), hoodieDarkMat);
+    pouch.position.set(0, 1.18, 0.17);
+    bodyPivot.add(pouch);
 
-  const hoodCollar = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.044, 14, 26), hoodieDarkMat);
-  hoodCollar.rotation.x = Math.PI / 2 + 0.25;
-  hoodCollar.position.set(0, 1.67, -0.04);
-  bodyPivot.add(hoodCollar);
+    const hoodCollar = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.044, 14, 26), hoodieDarkMat);
+    hoodCollar.rotation.x = Math.PI / 2 + 0.25;
+    hoodCollar.position.set(0, 1.67, -0.04);
+    bodyPivot.add(hoodCollar);
 
-  const backHood = new THREE.Mesh(new THREE.SphereGeometry(0.165, 16, 14), hoodieDarkMat);
-  backHood.scale.set(1.12, 0.72, 0.68);
-  backHood.position.set(0, 1.61, -0.175);
-  bodyPivot.add(backHood);
+    const backHood = new THREE.Mesh(new THREE.SphereGeometry(0.165, 16, 14), hoodieDarkMat);
+    backHood.scale.set(1.12, 0.72, 0.68);
+    backHood.position.set(0, 1.61, -0.175);
+    bodyPivot.add(backHood);
 
-  // Natural contoured hoodie drawstrings with metallic aglet tips
-  [-0.052, 0.052].forEach((x) => {
-    const string = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.21, 8), MATS.white);
-    string.position.set(x, 1.53, 0.188);
-    string.rotation.x = -0.14;
-    bodyPivot.add(string);
+    [-0.052, 0.052].forEach((x) => {
+      const string = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.21, 8), MATS.white);
+      string.position.set(x, 1.53, 0.188);
+      string.rotation.x = -0.14;
+      bodyPivot.add(string);
 
-    const aglet = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.025, 8), MATS.gold);
-    aglet.position.set(x, 1.425, 0.202);
-    bodyPivot.add(aglet);
-  });
+      const aglet = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.025, 8), MATS.gold);
+      aglet.position.set(x, 1.425, 0.202);
+      bodyPivot.add(aglet);
+    });
+  } else {
+    // Crisp athletic V-neck jersey collar trim for Striker / Winger / Playmaker!
+    const jCollar = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.026, 10, 20), hoodieDarkMat);
+    jCollar.rotation.x = Math.PI / 2 + 0.2;
+    jCollar.position.set(0, 1.68, -0.01);
+    bodyPivot.add(jCollar);
+  }
 
   // REAL Anatomically Draped Jewelry & Infinity Stone Ice (wraps around neck & hugs chest flush!)
   const jStyle = jewelry.style || 'single';
@@ -670,13 +713,59 @@ export function createThiefCharacter(cosmetics = null) {
     }
   }
 
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.09, 0.16, 16), MATS.skinDark);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.09, 0.16, 16), skinMat);
   neck.position.y = 1.74;
   bodyPivot.add(neck);
 
-  const headGroup = createExpressiveHead(MATS.skinDark, { earring: true });
+  const headGroup = createExpressiveHead(skinMat, { earring: true });
   headGroup.position.y = 1.97;
   bodyPivot.add(headGroup);
+
+  // Character-specific facial features (Beard, Gold Hoops, Iconic Carbon Striker Face Mask, Shades!)
+  if (char?.beard) {
+    const beard = new THREE.Mesh(
+      new THREE.SphereGeometry(0.158, 16, 12, 0, Math.PI * 2, Math.PI * 0.48, Math.PI * 0.52),
+      MATS.hairBlack
+    );
+    beard.scale.set(0.92, 0.88, 0.96);
+    beard.position.set(0, -0.055, 0.045);
+    headGroup.add(beard);
+  }
+
+  if (char?.hoops) {
+    [-0.195, 0.195].forEach((x) => {
+      const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.009, 8, 18), MATS.gold);
+      hoop.rotation.y = Math.PI / 2;
+      hoop.position.set(x, -0.085, 0.0);
+      headGroup.add(hoop);
+    });
+  }
+
+  if (char?.faceMask) {
+    // ICONIC SUPER STRIKER DARK CARBON PROTECTIVE FACE MASK!
+    const maskMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0f1218,
+      roughness: 0.22,
+      metalness: 0.65,
+      clearcoat: 0.8,
+    });
+    const maskBridge = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.205, 0.205, 0.1, 18, 1, true, -0.95, 1.9),
+      maskMat
+    );
+    maskBridge.position.set(0, 0.025, 0.022);
+    headGroup.add(maskBridge);
+    // Crisp eye cutouts rimmed in subtle dark carbon
+    [-0.07, 0.07].forEach((ex) => {
+      const eyeRim = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.01, 8, 16), maskMat);
+      eyeRim.position.set(ex, 0.032, 0.198);
+      headGroup.add(eyeRim);
+    });
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.204, 0.01, 6, 20), MATS.black);
+    strap.rotation.x = Math.PI / 2;
+    strap.position.set(0, 0.03, 0);
+    headGroup.add(strap);
+  }
 
   if (jStyle === 'double' || jStyle === 'triple' || jStyle === 'stone' || jStyle === 'infinity') {
     [-0.19, 0.19].forEach((x) => {
@@ -689,64 +778,195 @@ export function createThiefCharacter(cosmetics = null) {
     });
   }
 
-  if (jewelry.shades) {
+  if (jewelry.shades || char?.shades) {
+    const shadeMat = char?.neonVisor
+      ? new THREE.MeshStandardMaterial({
+          color: char.neonVisor,
+          emissive: char.neonVisor,
+          emissiveIntensity: 1.4,
+          roughness: 0.1,
+        })
+      : char?.shades && !jewelry.shades
+      ? MATS.glassTint
+      : primaryJewelMat;
     const shades = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.192, 0.192, 0.07, 18, 1, true, -0.82, 1.64),
-      primaryJewelMat
+      new THREE.CylinderGeometry(0.194, 0.194, 0.072, 18, 1, true, -0.85, 1.7),
+      shadeMat
     );
-    shades.position.set(0, 0.032, 0.03);
+    shades.position.set(0, 0.034, 0.032);
     headGroup.add(shades);
   }
 
-  // Sculpted Lagos Tapered Afro-Fade + Textured Hair Twists on Crown!
-  const fadeBase = new THREE.Mesh(
-    new THREE.SphereGeometry(0.204, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.44),
-    MATS.hairBlack
-  );
-  fadeBase.scale.set(0.95, 1.08, 1.01);
-  fadeBase.position.set(0, 0.055, -0.008);
-  headGroup.add(fadeBase);
+  // DISTINCTIVE 3D HAIRSTYLE / HEADGEAR FOR ALL 10 PLAYABLE CHARACTERS!
+  const hStyle = char?.hairStyle || 'afro_twists';
+  const hairMat =
+    char?.hairColor && char.hairColor !== 0x101114
+      ? new THREE.MeshStandardMaterial({ color: char.hairColor, roughness: 0.72 })
+      : MATS.hairBlack;
 
-  // Textured sculpted Afro crown twists (gives crisp stylish modern runner silhouette!)
-  const twistOffsets = [
-    [0, 0.23, 0.04],
-    [-0.075, 0.22, 0.05],
-    [0.075, 0.22, 0.05],
-    [-0.12, 0.195, -0.01],
-    [0.12, 0.195, -0.01],
-    [-0.06, 0.235, -0.055],
-    [0.06, 0.235, -0.055],
-    [0, 0.225, -0.115],
-  ];
-  twistOffsets.forEach(([tx, ty, tz]) => {
-    const twist = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), MATS.hairBlack);
-    twist.scale.set(1.05, 0.78, 1.05);
-    twist.position.set(tx, ty, tz);
-    headGroup.add(twist);
-  });
+  if (hStyle === 'bucket_hat') {
+    // Designer Lagos Soundboy Bucket Hat!
+    const hatMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.65 });
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.215, 0.16, 20), hatMat);
+    crown.position.set(0, 0.16, 0);
+    headGroup.add(crown);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.315, 0.04, 22), hatMat);
+    brim.position.set(0, 0.095, 0);
+    brim.rotation.x = 0.08;
+    headGroup.add(brim);
+    const hatBand = new THREE.Mesh(new THREE.TorusGeometry(0.212, 0.014, 8, 20), MATS.gold);
+    hatBand.rotation.x = Math.PI / 2;
+    hatBand.position.y = 0.115;
+    headGroup.add(hatBand);
+  } else if (hStyle === 'fila_cap') {
+    // Tall Royal Embroidered Nigerian Fila Cap (Chief Alhaji Boss!)
+    const filaMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+    const fila = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.21, 0.24, 20), filaMat);
+    fila.position.set(0, 0.2, -0.01);
+    fila.rotation.z = -0.14;
+    headGroup.add(fila);
+    const goldTrim = new THREE.Mesh(new THREE.TorusGeometry(0.205, 0.018, 8, 20), MATS.gold);
+    goldTrim.rotation.x = Math.PI / 2;
+    goldTrim.position.set(0, 0.12, 0);
+    headGroup.add(goldTrim);
+  } else if (hStyle === 'long_locs' || hStyle === 'locs_gold' || hStyle === 'box_braids') {
+    // Flowing Dreadlocks (Afro-Giant / Black Star 7) or Waist-Length Gold-Beaded Box Braids (Afro-Queen!)
+    const cap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.206, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.48),
+      MATS.hairBlack
+    );
+    cap.position.set(0, 0.05, -0.01);
+    headGroup.add(cap);
+
+    const strandCount = hStyle === 'box_braids' ? 14 : 12;
+    const strandLen = hStyle === 'box_braids' ? 0.46 : hStyle === 'long_locs' ? 0.36 : 0.24;
+    for (let i = 0; i < strandCount; i++) {
+      const ang = -Math.PI * 0.85 + (i / (strandCount - 1)) * Math.PI * 1.7;
+      const sx = Math.sin(ang) * 0.185;
+      const sz = -Math.cos(ang) * 0.185;
+      const loc = new THREE.Mesh(
+        new THREE.CapsuleGeometry(hStyle === 'box_braids' ? 0.022 : 0.028, strandLen, 6, 8),
+        MATS.hairBlack
+      );
+      loc.position.set(sx * 1.1, 0.1 - strandLen * 0.42, sz * 1.08);
+      loc.rotation.z = -sx * 1.1;
+      loc.rotation.x = sz * 0.6;
+      headGroup.add(loc);
+      if (hStyle === 'locs_gold' || hStyle === 'box_braids') {
+        const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.032, 8), MATS.gold);
+        cuff.position.set(sx * 1.18, 0.1 - strandLen * 0.82, sz * 1.12);
+        headGroup.add(cuff);
+      }
+    }
+  } else if (hStyle === 'blonde_fade' || hStyle === 'blonde_mohawk') {
+    // Bleached Golden-Blonde Tapered Fade (Masked 9) or Bold Dancehall Crown Mohawk!
+    const topH = hStyle === 'blonde_mohawk' ? 0.14 : 0.075;
+    const crown = new THREE.Mesh(
+      new THREE.BoxGeometry(hStyle === 'blonde_mohawk' ? 0.13 : 0.28, topH, 0.3),
+      hairMat
+    );
+    crown.position.set(0, 0.19 + topH * 0.35, -0.01);
+    headGroup.add(crown);
+    const fadeSides = new THREE.Mesh(
+      new THREE.SphereGeometry(0.203, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.44),
+      MATS.hairBlack
+    );
+    fadeSides.scale.set(0.95, 1.06, 1.0);
+    fadeSides.position.set(0, 0.055, -0.008);
+    headGroup.add(fadeSides);
+  } else if (hStyle === 'headphones') {
+    // DJ Spin: Hair Fade + Glowing Cyan Over-Ear DJ Headphones!
+    const fade = new THREE.Mesh(
+      new THREE.SphereGeometry(0.204, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.44),
+      MATS.hairBlack
+    );
+    fade.position.set(0, 0.055, -0.008);
+    headGroup.add(fade);
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(0.225, 0.022, 8, 22, Math.PI), MATS.black);
+    arch.position.set(0, 0.04, 0);
+    headGroup.add(arch);
+    const glowRingMat = new THREE.MeshStandardMaterial({
+      color: 0x22d3ee,
+      emissive: 0x22d3ee,
+      emissiveIntensity: 1.8,
+    });
+    [-0.225, 0.225].forEach((hx) => {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.048, 16), MATS.black);
+      cup.rotation.z = Math.PI / 2;
+      cup.position.set(hx, 0.01, 0);
+      headGroup.add(cup);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.01, 6, 16), glowRingMat);
+      ring.rotation.y = Math.PI / 2;
+      ring.position.set(hx + (hx > 0 ? 0.026 : -0.026), 0.01, 0);
+      headGroup.add(ring);
+    });
+  } else if (hStyle === 'headband') {
+    // El Maestro Playmaker: Sleek hair + white-gold athletic headband!
+    const hair = new THREE.Mesh(
+      new THREE.SphereGeometry(0.206, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.48),
+      hairMat
+    );
+    hair.position.set(0, 0.058, -0.01);
+    headGroup.add(hair);
+    const hb = new THREE.Mesh(new THREE.TorusGeometry(0.198, 0.022, 8, 22), MATS.white);
+    hb.rotation.x = Math.PI / 2 + 0.14;
+    hb.position.set(0, 0.11, 0);
+    headGroup.add(hb);
+  } else {
+    // Classic Tunde "234": Sculpted Lagos Tapered Afro-Fade + Textured Hair Twists on Crown!
+    const fadeBase = new THREE.Mesh(
+      new THREE.SphereGeometry(0.204, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.44),
+      MATS.hairBlack
+    );
+    fadeBase.scale.set(0.95, 1.08, 1.01);
+    fadeBase.position.set(0, 0.055, -0.008);
+    headGroup.add(fadeBase);
+
+    const twistOffsets = [
+      [0, 0.23, 0.04],
+      [-0.075, 0.22, 0.05],
+      [0.075, 0.22, 0.05],
+      [-0.12, 0.195, -0.01],
+      [0.12, 0.195, -0.01],
+      [-0.06, 0.235, -0.055],
+      [0.06, 0.235, -0.055],
+      [0, 0.225, -0.115],
+    ];
+    twistOffsets.forEach(([tx, ty, tz]) => {
+      const twist = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), MATS.hairBlack);
+      twist.scale.set(1.05, 0.78, 1.05);
+      twist.position.set(tx, ty, tz);
+      headGroup.add(twist);
+    });
+  }
 
   function buildArm(side) {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.315, 1.58, 0);
+    shoulder.position.set(side * (char?.slim ? 0.29 : 0.315), 1.58, 0);
     bodyPivot.add(shoulder);
 
-    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.108, 16, 12), hoodieSolidMat);
+    const sleeveless = char?.outfitMode === 'stage_vest';
+    const sleeveMat = sleeveless ? skinMat : hoodieSolidMat;
+
+    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.106, 16, 12), sleeveMat);
     shoulder.add(deltoid);
 
-    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.084, 0.24, 8, 14), hoodieSolidMat);
+    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.24, 8, 14), sleeveMat);
     upperArm.position.y = -0.15;
     shoulder.add(upperArm);
 
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.078, 0.018, 8, 14), MATS.white);
-    cuff.rotation.x = Math.PI / 2;
-    cuff.position.y = -0.27;
-    shoulder.add(cuff);
+    if (!sleeveless) {
+      const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.078, 0.018, 8, 14), MATS.white);
+      cuff.rotation.x = Math.PI / 2;
+      cuff.position.y = -0.27;
+      shoulder.add(cuff);
+    }
 
     const elbow = new THREE.Group();
     elbow.position.y = -0.31;
     shoulder.add(elbow);
 
-    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.23, 8, 14), MATS.skinDark);
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.23, 8, 14), skinMat);
     forearm.position.y = -0.14;
     elbow.add(forearm);
 
@@ -763,7 +983,7 @@ export function createThiefCharacter(cosmetics = null) {
       }
     }
 
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.074, 12, 12), MATS.skinDark);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.074, 12, 12), skinMat);
     hand.scale.set(0.86, 1.12, 0.86);
     hand.position.y = -0.3;
     elbow.add(hand);
@@ -806,27 +1026,53 @@ export function createThiefCharacter(cosmetics = null) {
   const leftLeg = buildLeg(-1);
   const rightLeg = buildLeg(1);
 
-  // Sleek MacBook-style Open Laptop with Glowing ₦1,500,000 Credit Alert!
+  // Signature Character Handheld Prop (Glowing Laptop / Football / Gold Stage Mic / 24K VIP Briefcase!)
   const laptop = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.024, 0.3), MATS.laptopBody);
-  laptop.add(base);
-
-  const keyboard = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.008, 0.18), MATS.black);
-  keyboard.position.set(0, 0.014, 0.02);
-  laptop.add(keyboard);
-
   const lidPivot = new THREE.Group();
-  lidPivot.position.set(0, 0.012, -0.145);
-  lidPivot.rotation.x = -1.16;
-  laptop.add(lidPivot);
+  const propKind = char?.prop || 'laptop';
 
-  const lidBack = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.29, 0.016), MATS.laptopBody);
-  lidBack.position.y = 0.145;
-  lidPivot.add(lidBack);
+  if (propKind === 'football') {
+    const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.19, 1), MATS.white);
+    laptop.add(ball);
+    const panel = new THREE.Mesh(new THREE.DodecahedronGeometry(0.194, 0), MATS.gold);
+    panel.scale.set(0.65, 0.65, 0.65);
+    laptop.add(panel);
+    laptop.add(lidPivot);
+  } else if (propKind === 'mic') {
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.018, 0.28, 12), MATS.black);
+    laptop.add(handle);
+    const grille = new THREE.Mesh(new THREE.SphereGeometry(0.056, 14, 12), MATS.gold);
+    grille.position.y = 0.17;
+    laptop.add(grille);
+    laptop.rotation.z = -0.35;
+    laptop.add(lidPivot);
+  } else if (propKind === 'briefcase') {
+    const caseBody = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.3, 0.11), MATS.gold);
+    laptop.add(caseBody);
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.014, 8, 14, Math.PI), MATS.black);
+    handle.position.y = 0.15;
+    laptop.add(handle);
+    laptop.add(lidPivot);
+  } else {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.024, 0.3), MATS.laptopBody);
+    laptop.add(base);
 
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.25), MATS.laptopScreen);
-  screen.position.set(0, 0.145, 0.01);
-  lidPivot.add(screen);
+    const keyboard = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.008, 0.18), MATS.black);
+    keyboard.position.set(0, 0.014, 0.02);
+    laptop.add(keyboard);
+
+    lidPivot.position.set(0, 0.012, -0.145);
+    lidPivot.rotation.x = -1.16;
+    laptop.add(lidPivot);
+
+    const lidBack = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.29, 0.016), MATS.laptopBody);
+    lidBack.position.y = 0.145;
+    lidPivot.add(lidBack);
+
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.25), MATS.laptopScreen);
+    screen.position.set(0, 0.145, 0.01);
+    lidPivot.add(screen);
+  }
 
   laptop.position.set(0, 1.25, 0.44);
   bodyPivot.add(laptop);
@@ -847,28 +1093,42 @@ export function createThiefCharacter(cosmetics = null) {
 }
 
 /**
- * NEXT-LEVEL SCULPTED 3D Nigerian Policeman (Black-on-Black Tactical Uniform, Radio, Baton & Beacon!)
+ * NEXT-LEVEL SCULPTED 3D Police Officer (Supports all 5 Playable Police Characters!)
  */
-export function createPoliceCharacter() {
+export function createPoliceCharacter(policeChar = null) {
+  const uniformMat = policeChar?.uniformHex
+    ? new THREE.MeshStandardMaterial({ color: policeChar.uniformHex, roughness: 0.42, metalness: 0.18 })
+    : MATS.policeBlack;
+  const vestMat = policeChar?.vestHex
+    ? new THREE.MeshStandardMaterial({ color: policeChar.vestHex, roughness: 0.46, metalness: 0.14 })
+    : MATS.policeVest;
+  const accentMat = policeChar?.accentHex
+    ? new THREE.MeshPhysicalMaterial({ color: policeChar.accentHex, roughness: 0.2, metalness: 0.78, clearcoat: 0.5 })
+    : MATS.gold;
+  const skinMat = policeChar?.skin
+    ? new THREE.MeshStandardMaterial({ color: policeChar.skin, roughness: 0.48, metalness: 0.05 })
+    : MATS.skinMid;
+  const headgear = policeChar?.headgear || 'peaked_cap';
+
   const root = new THREE.Group();
   root.add(createContactShadow(0.62));
 
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);
 
-  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.25, 18, 14), MATS.policeBlack);
-  pelvis.scale.set(1.08, 0.72, 0.8);
+  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.25, 18, 14), uniformMat);
+  pelvis.scale.set(policeChar?.slim ? 0.96 : 1.08, 0.72, 0.8);
   pelvis.position.y = 0.96;
   bodyPivot.add(pelvis);
 
   // Tactical Utility Belt with Brass Buckle, Side Utility Pouches & Radio Holster!
   const belt = new THREE.Mesh(new THREE.TorusGeometry(0.248, 0.046, 12, 26), MATS.policeBoot);
   belt.rotation.x = Math.PI / 2;
-  belt.scale.set(1.08, 0.78, 1);
+  belt.scale.set(policeChar?.slim ? 0.96 : 1.08, 0.78, 1);
   belt.position.y = 1.07;
   bodyPivot.add(belt);
 
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.09, 0.042), MATS.gold);
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.09, 0.042), accentMat);
   buckle.position.set(0, 1.07, 0.206);
   bodyPivot.add(buckle);
 
@@ -878,12 +1138,15 @@ export function createPoliceCharacter() {
     bodyPivot.add(beltPouch);
   });
 
-  // Sculpted Muscular Black-on-Black Uniform Torso + Collared Shirt!
-  const torso = new THREE.Mesh(createSculptedTorsoGeometry(1.16, 0.73, 0.71), MATS.policeBlack);
+  // Sculpted Uniform Torso + Collared Shirt!
+  const torso = new THREE.Mesh(
+    createSculptedTorsoGeometry(policeChar?.slim ? 1.0 : 1.16, 0.73, 0.71),
+    uniformMat
+  );
   torso.position.y = 1.04;
   bodyPivot.add(torso);
 
-  const collarRing = new THREE.Mesh(new THREE.TorusGeometry(0.118, 0.032, 10, 22), MATS.policeBlack);
+  const collarRing = new THREE.Mesh(new THREE.TorusGeometry(0.118, 0.032, 10, 22), uniformMat);
   collarRing.rotation.x = Math.PI / 2 + 0.16;
   collarRing.position.set(0, 1.71, -0.01);
   bodyPivot.add(collarRing);
@@ -891,15 +1154,14 @@ export function createPoliceCharacter() {
   // Modular Tactical Plate-Carrier Vest + Utility Chest Pouches + Reflective Strips + Gold 6-Point Badge!
   const vest = new THREE.Mesh(
     new THREE.CylinderGeometry(0.31, 0.28, 0.44, 24),
-    MATS.policeVest
+    vestMat
   );
-  vest.scale.set(1.13, 1, 0.75);
+  vest.scale.set(policeChar?.slim ? 0.98 : 1.13, 1, 0.75);
   vest.position.y = 1.43;
   bodyPivot.add(vest);
 
-  // Front vest utility pouches & gold nameplate
   [-0.12, 0.12].forEach((x) => {
-    const chestPouch = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.05), MATS.policeBlack);
+    const chestPouch = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.05), uniformMat);
     chestPouch.position.set(x, 1.38, 0.22);
     bodyPivot.add(chestPouch);
   });
@@ -908,11 +1170,11 @@ export function createPoliceCharacter() {
     new THREE.CylinderGeometry(0.314, 0.31, 0.052, 24),
     MATS.policeReflect
   );
-  reflectBand.scale.set(1.135, 1, 0.755);
+  reflectBand.scale.set(policeChar?.slim ? 0.99 : 1.135, 1, 0.755);
   reflectBand.position.y = 1.29;
   bodyPivot.add(reflectBand);
 
-  const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.022, 6), MATS.gold);
+  const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.022, 6), accentMat);
   badge.rotation.x = Math.PI / 2;
   badge.position.set(-0.145, 1.54, 0.226);
   bodyPivot.add(badge);
@@ -930,58 +1192,104 @@ export function createPoliceCharacter() {
   bodyPivot.add(antenna);
 
   [-0.258, 0.258].forEach((x) => {
-    const ep = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.11, 6, 10), MATS.gold);
+    const ep = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.11, 6, 10), accentMat);
     ep.rotation.z = Math.PI / 2;
     ep.position.set(x, 1.705, 0);
     bodyPivot.add(ep);
   });
 
   // Neck & Fierce Expressive Sculpted Head
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.098, 0.15, 14), MATS.skinMid);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.098, 0.15, 14), skinMat);
   neck.position.y = 1.79;
   bodyPivot.add(neck);
 
-  const headGroup = createExpressiveHead(MATS.skinMid, { fierce: true, mustache: true });
+  const headGroup = createExpressiveHead(skinMat, {
+    fierce: true,
+    mustache: policeChar ? Boolean(policeChar.mustache) : true,
+  });
   headGroup.position.y = 2.0;
   bodyPivot.add(headGroup);
 
-  // Sculpted Nigerian Police Peaked Cap with Gold Crest & Chinstrap
-  const capBand = new THREE.Mesh(new THREE.CylinderGeometry(0.208, 0.198, 0.08, 18), MATS.policeBlack);
-  capBand.position.y = 0.125;
-  headGroup.add(capBand);
+  if (policeChar?.shades) {
+    const shades = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.194, 0.194, 0.072, 18, 1, true, -0.85, 1.7),
+      MATS.glassTint
+    );
+    shades.position.set(0, 0.034, 0.032);
+    headGroup.add(shades);
+  }
 
-  const capGoldBand = new THREE.Mesh(new THREE.TorusGeometry(0.202, 0.012, 8, 20), MATS.gold);
-  capGoldBand.rotation.x = Math.PI / 2;
-  capGoldBand.position.y = 0.1;
-  headGroup.add(capGoldBand);
+  // DISTINCTIVE 3D HEADGEAR FOR ALL 5 POLICE OFFICERS!
+  if (headgear === 'riot_helmet') {
+    // Mopol SWAT Tactical Ballistic Helmet + Tinted Riot Visor!
+    const helmet = new THREE.Mesh(
+      new THREE.SphereGeometry(0.238, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.62),
+      MATS.policeBoot
+    );
+    helmet.position.set(0, 0.06, -0.01);
+    headGroup.add(helmet);
+    const visor = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.228, 0.228, 0.14, 18, 1, true, -1.0, 2.0),
+      MATS.glassTint
+    );
+    visor.position.set(0, 0.02, 0.035);
+    headGroup.add(visor);
+  } else if (headgear === 'red_beret') {
+    // Sgt. Kwame Accra Rapid Unit: Tilted Crimson Tactical Beret!
+    const beretMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.65 });
+    const beret = new THREE.Mesh(new THREE.SphereGeometry(0.235, 18, 12), beretMat);
+    beret.scale.set(1.08, 0.44, 1.05);
+    beret.position.set(0.03, 0.165, -0.01);
+    beret.rotation.z = -0.22;
+    headGroup.add(beret);
+    const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.038, 0), MATS.gold);
+    crest.position.set(-0.04, 0.16, 0.2);
+    headGroup.add(crest);
+  } else {
+    // Peaked Officer Cap (Musa, Madam Ngozi + Back Bun, Commander Bello!)
+    const capBand = new THREE.Mesh(new THREE.CylinderGeometry(0.208, 0.198, 0.08, 18), uniformMat);
+    capBand.position.y = 0.125;
+    headGroup.add(capBand);
 
-  const capCrown = new THREE.Mesh(new THREE.SphereGeometry(0.228, 18, 12), MATS.policeBlack);
-  capCrown.scale.set(1.06, 0.45, 1.1);
-  capCrown.position.set(0, 0.195, -0.01);
-  headGroup.add(capCrown);
+    const capGoldBand = new THREE.Mesh(new THREE.TorusGeometry(0.202, 0.014, 8, 20), accentMat);
+    capGoldBand.rotation.x = Math.PI / 2;
+    capGoldBand.position.y = 0.1;
+    headGroup.add(capGoldBand);
 
-  const capVisor = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.215, 0.215, 0.026, 16, 1, false, -0.9, 1.8),
-    MATS.policeBoot
-  );
-  capVisor.position.set(0, 0.095, 0.065);
-  capVisor.rotation.x = 0.2;
-  headGroup.add(capVisor);
+    const capCrown = new THREE.Mesh(new THREE.SphereGeometry(0.228, 18, 12), uniformMat);
+    capCrown.scale.set(1.06, 0.45, 1.1);
+    capCrown.position.set(0, 0.195, -0.01);
+    headGroup.add(capCrown);
 
-  const capCrest = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), MATS.gold);
-  capCrest.position.set(0, 0.18, 0.205);
-  headGroup.add(capCrest);
+    const capVisor = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.215, 0.215, 0.026, 16, 1, false, -0.9, 1.8),
+      headgear === 'commissioner_cap' ? MATS.gold : MATS.policeBoot
+    );
+    capVisor.position.set(0, 0.095, 0.065);
+    capVisor.rotation.x = 0.2;
+    headGroup.add(capVisor);
+
+    const capCrest = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), accentMat);
+    capCrest.position.set(0, 0.18, 0.205);
+    headGroup.add(capCrest);
+
+    if (headgear === 'female_cap') {
+      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 12), MATS.hairBlack);
+      bun.position.set(0, 0.01, -0.22);
+      headGroup.add(bun);
+    }
+  }
 
   // Muscular Arms
   function buildArm(side) {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.345, 1.62, 0);
+    shoulder.position.set(side * (policeChar?.slim ? 0.31 : 0.345), 1.62, 0);
     bodyPivot.add(shoulder);
 
-    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.114, 14, 12), MATS.policeBlack);
+    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.114, 14, 12), uniformMat);
     shoulder.add(deltoid);
 
-    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.24, 8, 12), MATS.policeBlack);
+    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.24, 8, 12), uniformMat);
     upperArm.position.y = -0.15;
     shoulder.add(upperArm);
 
@@ -989,11 +1297,11 @@ export function createPoliceCharacter() {
     elbow.position.y = -0.31;
     shoulder.add(elbow);
 
-    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.23, 8, 12), MATS.skinMid);
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.23, 8, 12), skinMat);
     forearm.position.y = -0.14;
     elbow.add(forearm);
 
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.078, 12, 12), MATS.skinMid);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.078, 12, 12), skinMat);
     hand.position.y = -0.3;
     elbow.add(hand);
 
@@ -1005,10 +1313,16 @@ export function createPoliceCharacter() {
 
   // Sculpted Turned-Wood / Tactical Baton Stick
   const stick = new THREE.Group();
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.04, 0.96, 12), MATS.stickWood);
+  const shaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.028, 0.04, 0.96, 12),
+    headgear === 'riot_helmet' ? MATS.policeBoot : MATS.stickWood
+  );
   shaft.position.y = 0.36;
   stick.add(shaft);
-  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 10), MATS.stickWood);
+  const tip = new THREE.Mesh(
+    new THREE.SphereGeometry(0.03, 10, 10),
+    headgear === 'riot_helmet' ? MATS.sirenBlue : headgear === 'commissioner_cap' ? MATS.gold : MATS.stickWood
+  );
   tip.position.y = 0.84;
   stick.add(tip);
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.038, 0.24, 12), MATS.policeBoot);
@@ -1025,7 +1339,7 @@ export function createPoliceCharacter() {
     hip.position.set(side * 0.148, 0.9, 0);
     bodyPivot.add(hip);
 
-    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.114, 0.3, 8, 14), MATS.policeBlack);
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.114, 0.3, 8, 14), uniformMat);
     thigh.position.y = -0.21;
     hip.add(thigh);
 
@@ -1033,7 +1347,7 @@ export function createPoliceCharacter() {
     knee.position.y = -0.43;
     hip.add(knee);
 
-    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.092, 0.28, 8, 14), MATS.policeBlack);
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.092, 0.28, 8, 14), uniformMat);
     shin.position.y = -0.19;
     knee.add(shin);
 
