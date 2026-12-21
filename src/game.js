@@ -141,6 +141,16 @@ export class LagosRunnerGame {
     this.suspectDist = 8.5;
     this.suspectCycle = 0;
     this.suspectDecisionCd = 0;
+    this.suspectPerk = null;
+    this.suspectPerkTimer = 0;
+    this.suspectUberShield = false;
+    this.suspectSliding = false;
+    this.suspectSlideTimer = 0;
+    this.suspectStumbleTimer = 0;
+    this.suspectStumbleCount = 0;
+    this.suspectDustTimer = 0;
+    this.suspectCharPerks = this.store?.getEquippedSpecs()?.thiefChar?.perks || {};
+    this.copStumbleTimer = 0;
     this.arrestsInRun = 0;
 
     // Police chaser state
@@ -308,6 +318,7 @@ export class LagosRunnerGame {
 
   _mountRoleActors() {
     this.playerGroup.remove(this.thief.root);
+    if (this.suspectGroup) this.suspectGroup.remove(this.thief.root);
     this.scene.remove(this.thief.root);
     this.playerGroup.remove(this.police.root);
     this.scene.remove(this.police.root);
@@ -318,11 +329,21 @@ export class LagosRunnerGame {
       this.police.root.visible = !this.previewVehicleMode;
       this.playerGroup.add(this.police.root);
 
-      this.thief.root.position.set(0, 0, -this.suspectDist);
+      this.thief.root.position.set(0, 0, 0);
       this.thief.root.rotation.y = Math.PI;
-      this.thief.root.visible = this.state !== 'IDLE';
-      this.scene.add(this.thief.root);
+      this.thief.root.visible = true;
+      if (this.suspectGroup) {
+        this.suspectGroup.add(this.thief.root);
+        this.suspectGroup.position.set(this.suspectX, this.suspectY, -this.suspectDist);
+        this.suspectGroup.rotation.set(0, 0, 0);
+        this.suspectGroup.visible = this.state !== 'IDLE';
+      } else {
+        this.thief.root.position.set(0, 0, -this.suspectDist);
+        this.thief.root.visible = this.state !== 'IDLE';
+        this.scene.add(this.thief.root);
+      }
     } else {
+      if (this.suspectGroup) this.suspectGroup.visible = false;
       this.thief.root.position.set(0, 0, 0);
       this.thief.root.rotation.y = this.state === 'IDLE' ? 0 : Math.PI;
       this.thief.root.visible = !this.previewVehicleMode;
@@ -352,6 +373,10 @@ export class LagosRunnerGame {
     this.playerGroup = new THREE.Group();
     this.scene.add(this.playerGroup);
 
+    this.suspectGroup = new THREE.Group();
+    this.suspectGroup.visible = false;
+    this.scene.add(this.suspectGroup);
+
     const specs = this.store ? this.store.getEquippedSpecs() : null;
     this.thief = createThiefCharacter(specs);
     this.police = createPoliceCharacter(specs?.policeChar || null);
@@ -365,6 +390,18 @@ export class LagosRunnerGame {
     Object.values(this.vehicleMeshes).forEach((m) => {
       m.visible = false;
       this.playerGroup.add(m);
+    });
+
+    // Dedicated symmetric 3D vehicles & Private Jet for the fleeing AI Thief in Police Pursuit Mode!
+    this.suspectVehicleMeshes = {
+      gle: createGLE(null, 'RUN 419'),
+      uber: createUber('EKO RUN'),
+      okada: createOkada(false),
+      private_jet: createPrivateJet('JAPA 01'),
+    };
+    Object.values(this.suspectVehicleMeshes).forEach((m) => {
+      m.visible = false;
+      this.suspectGroup.add(m);
     });
 
     this._mountRoleActors();
@@ -381,6 +418,7 @@ export class LagosRunnerGame {
     }
 
     this.playerGroup.remove(this.thief.root);
+    if (this.suspectGroup) this.suspectGroup.remove(this.thief.root);
     this.scene.remove(this.thief.root);
     this.playerGroup.remove(this.police.root);
     this.scene.remove(this.police.root);
@@ -434,10 +472,18 @@ export class LagosRunnerGame {
       if (activePreviewRole === 'police') {
         this.police.root.position.set(0, 0, 0);
         this.police.root.rotation.y = 0;
+        if (this.suspectGroup) this.suspectGroup.visible = false;
       } else {
         this.thief.root.position.set(0, 0, 0);
         this.thief.root.rotation.y = 0;
+        if (this.suspectGroup && this.thief.root.parent === this.suspectGroup) {
+          this.suspectGroup.position.set(0, 0, 0);
+          this.suspectGroup.rotation.set(0, 0, 0);
+          this.suspectGroup.visible = true;
+        }
       }
+    } else if (this.suspectGroup) {
+      this.suspectGroup.visible = false;
     }
     this.thief.root.visible = !showCar && activePreviewRole === 'thief';
     this.police.root.visible = !showCar && activePreviewRole === 'police';
@@ -935,7 +981,19 @@ export class LagosRunnerGame {
     this.suspectDist = 8.5;
     this.suspectCycle = 0;
     this.suspectDecisionCd = 0;
+    this.suspectSliding = false;
+    this.suspectSlideTimer = 0;
+    this.suspectStumbleTimer = 0;
+    this.suspectStumbleCount = 0;
+    this.suspectDustTimer = 0;
+    this.suspectCharPerks = this.store?.getEquippedSpecs()?.thiefChar?.perks || {};
+    this.copStumbleTimer = 0;
     this.arrestsInRun = 0;
+    this._endSuspectPerk();
+    if (this.suspectGroup) {
+      this.suspectGroup.position.set(0, 0, -this.suspectDist);
+      this.suspectGroup.rotation.set(0, 0, 0);
+    }
 
     this.baseSpeed = 16.8 * (this.bonuses?.speedMult || 1);
     this.currentSpeed = this.baseSpeed;
@@ -1058,9 +1116,10 @@ export class LagosRunnerGame {
     const otherLanes = [0, 1, 2].filter((l) => l !== safeLane);
     let thisWaveNeededJump = false;
 
-    // Guaranteed milestone vehicle perk (scaled by Character + Garage vehicle bonus perk!)
+    // Guaranteed milestone vehicle perk (faster cadence in Police mode so both runners battle for rides!)
     if (this.distance >= this.nextMilestoneDist) {
-      this.nextMilestoneDist += Math.round(300 / (this.bonuses?.vehicleRateMult || 1));
+      const baseStep = this.role === 'police' ? 225 : 300;
+      this.nextMilestoneDist += Math.round(baseStep / (this.bonuses?.vehicleRateMult || 1));
       const types = ['private_jet', 'gle', 'uber', 'okada'];
       const chosen = types[Math.floor(Math.random() * types.length)];
       this._spawnPickup(chosen, safeLane, spawnZ);
@@ -1227,9 +1286,15 @@ export class LagosRunnerGame {
       return;
     }
 
-    // Standard fairly-escalating Nigerian/Ghanaian street wave (toned down for smoother, fun playability!)
-    const blockTwoLanes =
-      this.heatLevel >= 2 ? Math.random() < 0.34 + this.heatLevel * 0.07 : Math.random() < 0.22;
+    // Standard fairly-escalating Nigerian/Ghanaian street wave (Police Pursuit Mode runs tighter & tougher!)
+    const isCop = this.role === 'police';
+    const blockTwoLanes = isCop
+      ? this.heatLevel >= 2
+        ? Math.random() < 0.44 + this.heatLevel * 0.08
+        : Math.random() < 0.32
+      : this.heatLevel >= 2
+      ? Math.random() < 0.34 + this.heatLevel * 0.07
+      : Math.random() < 0.22;
     const lanesToBlock = blockTwoLanes ? otherLanes : [otherLanes[0]];
     const pool = ['danfo', 'keke', 'hawker', 'crossing_hawker', 'suya_stand', 'barrier', 'overhead', 'gutter', 'front_police'];
 
@@ -1240,20 +1305,23 @@ export class LagosRunnerGame {
       this._spawnObstacle(kind, l, spawnZ - idx * 1.6);
     });
 
-    // At higher heat (4+), occasionally put a clean single jumpable/slideable obstacle in safeLane
-    // ONLY if the previous wave didn't require a jump (guarantees smooth rhythm, zero impossible chains!)
-    if (this.heatLevel >= 4 && !this.lastWaveNeededJump && Math.random() < 0.24) {
+    // At higher heat (3+ for Police, 4+ for Thief), occasionally put a clean single jumpable/slideable obstacle in safeLane
+    const safeHazardHeat = isCop ? 3 : 4;
+    if (this.heatLevel >= safeHazardHeat && !this.lastWaveNeededJump && Math.random() < (isCop ? 0.3 : 0.24)) {
       const fairType = Math.random() < 0.5 ? 'barrier' : 'overhead';
       this._spawnObstacle(fairType, safeLane, spawnZ);
       thisWaveNeededJump = true;
     } else {
-      // Balanced earned Naira economy + Character/Garage Vehicle Drop Rate Perk!
+      // Balanced earned Naira economy + Character/Garage Vehicle Drop Rate Perk (extra lively in Police Pursuit!)
       const roll = Math.random();
-      const vehThreshold = Math.min(0.14, 0.075 * (this.bonuses?.vehicleRateMult || 1));
+      const baseVehRate = isCop ? 0.115 : 0.075;
+      const vehCap = isCop ? 0.19 : 0.14;
+      const vehThreshold = Math.min(vehCap, baseVehRate * (this.bonuses?.vehicleRateMult || 1));
+      const foodChance = isCop ? 0.095 : 0.07;
       if (roll < vehThreshold) {
         const v = ['private_jet', 'gle', 'uber', 'okada'][Math.floor(Math.random() * 4)];
         this._spawnPickup(v, safeLane, spawnZ);
-      } else if (roll < vehThreshold + 0.07) {
+      } else if (roll < vehThreshold + foodChance) {
         this._spawnPickup('suya', safeLane, spawnZ);
       } else if (roll < 0.54) {
         this._spawnCoinLine(safeLane, spawnZ, 2 + Math.floor(Math.random() * 3));
@@ -1485,6 +1553,7 @@ export class LagosRunnerGame {
       }
     });
     this.lane = 1;
+    if (this.role === 'police') this.suspectLane = 1;
   }
 
   _spawnShortcutGate() {
@@ -1597,6 +1666,71 @@ export class LagosRunnerGame {
     }
   }
 
+  _activateSuspectPerk(type) {
+    this._endSuspectPerk();
+    this.suspectPerk = type;
+    this.suspectStumbleTimer = 0;
+    const durMult = 1 + (this.suspectCharPerks?.perkDur || 0);
+    const burstOrigin = new THREE.Vector3(this.suspectX, this.suspectY + 1.4, -this.suspectDist);
+
+    if (type === 'private_jet') {
+      this.suspectPerkTimer = 7.4 * durMult;
+      this.thief.root.visible = false;
+      if (this.suspectVehicleMeshes) this.suspectVehicleMeshes.private_jet.visible = true;
+      this._spawnCrashScatter(burstOrigin, 0x38bdf8, 18);
+      this.sfx.playVehicleStart('private_jet');
+    } else if (type === 'gle') {
+      this.suspectPerkTimer = 6.8 * durMult;
+      this.thief.root.visible = false;
+      if (this.suspectVehicleMeshes) this.suspectVehicleMeshes.gle.visible = true;
+      this._spawnCrashScatter(burstOrigin, 0xffd13b, 18);
+      this.sfx.playVehicleStart('gle');
+      this.sfx.playVoice('gle_boost', false, 0);
+    } else if (type === 'uber') {
+      this.suspectPerkTimer = 6.2 * durMult;
+      this.suspectUberShield = true;
+      this.thief.root.visible = false;
+      if (this.suspectVehicleMeshes) this.suspectVehicleMeshes.uber.visible = true;
+      this._spawnCrashScatter(burstOrigin, 0x94a3b8, 14);
+      this.sfx.playVehicleStart('uber');
+    } else if (type === 'okada') {
+      this.suspectPerkTimer = 6.0 * durMult;
+      this.thief.root.visible = true;
+      if (this.suspectVehicleMeshes) this.suspectVehicleMeshes.okada.visible = true;
+      this._spawnCrashScatter(burstOrigin, 0xf97316, 14);
+      this.sfx.playVehicleStart('okada');
+    } else if (type === 'suya') {
+      this.suspectPerkTimer = 4.6 * durMult;
+      this._spawnCrashScatter(burstOrigin, 0xff5a1f, 20);
+      this.sfx.playSuyaEat();
+    }
+  }
+
+  _endSuspectPerk() {
+    const wasJet = this.suspectPerk === 'private_jet';
+    this.suspectPerk = null;
+    this.suspectPerkTimer = 0;
+    this.suspectUberShield = false;
+    if (this.suspectVehicleMeshes) {
+      Object.values(this.suspectVehicleMeshes).forEach((m) => (m.visible = false));
+    }
+    if (this.thief) {
+      this.thief.root.visible = true;
+      this.thief.bodyPivot.position.y = 0;
+      this.thief.bodyPivot.scale.set(1, 1, 1);
+    }
+    if (wasJet) {
+      this.suspectVy = -3.5;
+      const zPos = -this.suspectDist;
+      this.obstacles.forEach((o) => {
+        if (Math.abs(o.z - zPos) < 12) {
+          o.hit = true;
+          o.mesh.visible = false;
+        }
+      });
+    }
+  }
+
   _triggerShortcut(sc) {
     sc.triggered = true;
     const isLucky = Math.random() < 0.6;
@@ -1605,7 +1739,11 @@ export class LagosRunnerGame {
     if (isLucky) {
       this.distance += 100;
       this.naira += 400;
-      this.policeDist = Math.min(17, this.policeDist + 9);
+      if (this.role === 'police') {
+        this.suspectDist = Math.max(2.2, this.suspectDist - 5.5);
+      } else {
+        this.policeDist = Math.min(17, this.policeDist + 9);
+      }
       this._spawnMoneyBurst(new THREE.Vector3(this.playerX, 1.8, 0), 34);
       this.obstacles.forEach((o) => {
         if (o.z > -40) {
@@ -1616,7 +1754,11 @@ export class LagosRunnerGame {
       this.sfx.playVoice('shortcut_lucky', true, 0);
     } else {
       this._triggerShake(0.45, 0.45);
-      this.policeDist = Math.max(1.85, this.policeDist - 4.5);
+      if (this.role === 'police') {
+        this.suspectDist = Math.min(26, this.suspectDist + 4.5);
+      } else {
+        this.policeDist = Math.max(1.85, this.policeDist - 4.5);
+      }
       this._spawnCrashScatter(new THREE.Vector3(this.playerX, 1.2, 0), 0xff4444, 20);
       this.sfx.playVoice('shortcut_deadend', true, 0);
     }
@@ -1678,6 +1820,10 @@ export class LagosRunnerGame {
     if (!this.store || !this.store.consumeExtraLife()) return false;
     this.invincibleTimer = 2.4;
     this.policeDist = 7.5;
+    if (this.role === 'police') {
+      this.copStumbleTimer = 0;
+      this.suspectDist = Math.min(this.suspectDist, 9.5);
+    }
     this._triggerShake(0.35, 0.35);
     this._spawnMoneyBurst(new THREE.Vector3(this.playerX, 1.5, 0), 22);
     this.obstacles.forEach((o) => {
@@ -1726,12 +1872,13 @@ export class LagosRunnerGame {
       this._triggerShake(0.24, 0.28);
       this._spawnCrashScatter(obs.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), 0x38bdf8, 18);
       obs.mesh.visible = false;
-      if (this.role === 'police') this.suspectDist = Math.min(14, this.suspectDist + 1.5);
+      if (this.role === 'police') this.suspectDist = Math.min(26, this.suspectDist + 1.6);
       return;
     }
 
     const isCop = this.role === 'police';
-    if (obs.heavy || (!isCop && this.policeDist <= 2.05) || (isCop && this.suspectDist >= 15)) {
+    // Symmetric 2-stumble rule: heavy crash OR 2nd light stumble while still rattled loses the chase!
+    if (obs.heavy || (!isCop && this.policeDist <= 2.05) || (isCop && this.copStumbleTimer > 0)) {
       if (this._tryExtraLifeRevive()) return;
 
       let reason = isCop
@@ -1761,8 +1908,12 @@ export class LagosRunnerGame {
     obs.mesh.visible = false;
 
     if (isCop) {
-      this.suspectDist = Math.min(16, this.suspectDist + 3.2);
+      this.suspectDist = Math.min(28, this.suspectDist + 4.2);
+      this.copStumbleTimer = 5.5;
       this.sfx.playPoliceWhistle(0.45);
+      if (obs.kind === 'hawker' || obs.kind === 'crossing_hawker') {
+        this.sfx.playVoice('hawker_crash', false, 0);
+      }
     } else {
       this.policeDist = 1.75;
       this.sfx.playPoliceWhistle(0.45);
@@ -1775,7 +1926,7 @@ export class LagosRunnerGame {
   }
 
   /**
-   * POLICE PURSUIT ARREST! Triggered when the fleeing AI Thief crashes into an obstacle OR you catch up to them!
+   * POLICE PURSUIT ARREST! Triggered when the fleeing AI Thief crashes/double-stumbles OR you catch up to them!
    */
   _onSuspectArrested(caughtByCrash = false) {
     this.arrestsInRun++;
@@ -1784,6 +1935,7 @@ export class LagosRunnerGame {
     const bounty = Math.round((caughtByCrash ? 500 : 750) * (this.bonuses?.nairaMult || 1));
     this.naira += bounty;
     this.invincibleTimer = 1.6;
+    this.copStumbleTimer = 0;
     this._triggerShake(0.32, 0.35);
     this._spawnMoneyBurst(new THREE.Vector3(this.suspectX, this.suspectY + 1.4, -this.suspectDist), 36);
     this.sfx.playPoliceWhistle(0.55);
@@ -1801,10 +1953,14 @@ export class LagosRunnerGame {
       }
     });
 
+    this._endSuspectPerk();
     const nextChar = THIEF_CHARACTERS[Math.floor(Math.random() * THIEF_CHARACTERS.length)];
+    this.suspectCharPerks = nextChar.perks || {};
     const baseSpecs = this.store ? this.store.getEquippedSpecs() : {};
+    if (this.suspectGroup) this.suspectGroup.remove(this.thief.root);
     this.scene.remove(this.thief.root);
     this.thief = createThiefCharacter({ ...baseSpecs, thiefChar: nextChar });
+    this.thief.root.position.set(0, 0, 0);
     this.thief.root.rotation.y = Math.PI;
     this.thief.laptop.position.set(-0.32, 1.15, 0.08);
     this.thief.laptop.rotation.set(0.1, Math.PI / 2, 0.25);
@@ -1814,34 +1970,75 @@ export class LagosRunnerGame {
     this.suspectY = 0;
     this.suspectVy = 0;
     this.suspectDist = 10.5;
-    this.thief.root.position.set(0, 0, -this.suspectDist);
-    this.scene.add(this.thief.root);
+    this.suspectSliding = false;
+    this.suspectSlideTimer = 0;
+    this.suspectStumbleTimer = 0;
+    this.suspectStumbleCount = 0;
+    if (this.suspectGroup) {
+      this.suspectGroup.add(this.thief.root);
+      this.suspectGroup.position.set(0, 0, -this.suspectDist);
+      this.suspectGroup.rotation.set(0, 0, 0);
+      this.suspectGroup.visible = true;
+    } else {
+      this.thief.root.position.set(0, 0, -this.suspectDist);
+      this.scene.add(this.thief.root);
+    }
   }
 
   /**
-   * AI SUSPECT RUNNER (Police Pursuit Mode — faces the EXACT SAME 3-lane obstacles as the player!)
+   * SYMMETRIC AI SUSPECT RUNNER (Police Pursuit Mode)
+   * Faces the EXACT SAME obstacles, hunts & uses GLE / Uber / Okada / Private Jet / Spicy Food perks,
+   * pulls away when boosted, stumbles on 1st light hit (shrinking gap), and gets arrested on heavy crash or 2nd stumble!
    */
   _updateAISuspect(dt, isFlying) {
     const zPos = -this.suspectDist;
+    const suspectFlying = this.suspectPerk === 'private_jet';
+    const suspectInGLE = this.suspectPerk === 'gle';
+    const suspectInVehicle =
+      suspectFlying || suspectInGLE || this.suspectPerk === 'uber' || this.suspectPerk === 'okada';
+
+    if (this.suspectPerk) {
+      this.suspectPerkTimer -= dt;
+      if (this.suspectPerkTimer <= 0) this._endSuspectPerk();
+    }
+    if (this.suspectStumbleTimer > 0) {
+      this.suspectStumbleTimer -= dt;
+      if (this.suspectStumbleTimer <= 0 && this.suspectDist >= 7.5) {
+        this.suspectStumbleCount = 0;
+      }
+    }
+    if (this.suspectSliding) {
+      this.suspectSlideTimer -= dt;
+      if (this.suspectSlideTimer <= 0) this.suspectSliding = false;
+    }
+
     this.suspectDecisionCd -= dt;
 
+    // 1. Scan obstacles ahead on suspect's lane (skip when flying in Private Jet or ramming in GLE!)
     let dangerInLane = null;
-    for (const o of this.obstacles) {
-      if (o.hit || o.kind === 'ramp') continue;
-      const distAhead = zPos - o.z;
-      if (distAhead > -0.8 && distAhead < 13.5 && Math.abs(o.mesh.position.x - this.suspectX) < o.halfX + 0.6) {
-        if (!dangerInLane || distAhead < dangerInLane.distAhead) {
-          dangerInLane = { o, distAhead };
+    if (!suspectFlying && !suspectInGLE) {
+      for (const o of this.obstacles) {
+        if (o.hit || o.kind === 'ramp') continue;
+        const distAhead = zPos - o.z;
+        if (distAhead > -0.8 && distAhead < 16.5 && Math.abs(o.mesh.position.x - this.suspectX) < o.halfX + 0.62) {
+          if (!dangerInLane || distAhead < dangerInLane.distAhead) {
+            dangerInLane = { o, distAhead };
+          }
         }
       }
     }
 
     if (dangerInLane && this.suspectDecisionCd <= 0) {
-      const pressureSlip = this.suspectDist < 5.2 ? 0.16 : 0.06 + this.heatLevel * 0.015;
+      // Competitive AI: sharp dodging under normal runs, slight realistic human slip when heavily pressured!
+      const pressureSlip = this.suspectDist < 4.2 ? 0.085 : 0.032 + this.heatLevel * 0.011;
       if (Math.random() > pressureSlip) {
         const obs = dangerInLane.o;
-        if (obs.jumpable && this.suspectY <= 0.15 && dangerInLane.distAhead < 6.5) {
-          this.suspectVy = 14.5;
+        if (obs.slideable && !suspectInVehicle && this.suspectY <= 0.15 && dangerInLane.distAhead < 7.6) {
+          this.suspectSliding = true;
+          this.suspectSlideTimer = 0.62;
+          this.suspectDecisionCd = 0.3;
+        } else if (obs.jumpable && !suspectInVehicle && this.suspectY <= 0.15 && dangerInLane.distAhead < 7.2) {
+          this.suspectVy = 14.8 * (1 + (this.suspectCharPerks?.jump || 0));
           this.suspectDecisionCd = 0.28;
         } else {
           const options = [0, 1, 2].filter((l) => l !== this.suspectLane);
@@ -1852,7 +2049,7 @@ export class LagosRunnerGame {
             for (const o2 of this.obstacles) {
               if (o2.hit || o2.kind === 'ramp') continue;
               const d2 = zPos - o2.z;
-              if (d2 > -2 && d2 < 16 && o2.lane === l) minD = Math.min(minD, d2);
+              if (d2 > -2 && d2 < 18 && o2.lane === l) minD = Math.min(minD, d2);
             }
             if (minD > bestClear) {
               bestClear = minD;
@@ -1860,68 +2057,219 @@ export class LagosRunnerGame {
             }
           }
           this.suspectLane = bestLane;
-          this.suspectDecisionCd = 0.26;
+          this.suspectDecisionCd = 0.22;
         }
       } else {
         this.suspectDecisionCd = 0.22;
       }
-    }
-
-    this.suspectX = THREE.MathUtils.lerp(this.suspectX, LANE_X[this.suspectLane], 1 - Math.exp(-10 * dt));
-
-    let sSupportY = 0;
-    for (const o of this.obstacles) {
-      if (o.hit || !o.roofTop) continue;
-      if (Math.abs(o.mesh.position.x - this.suspectX) > o.halfX + 0.5) continue;
-      const relZ = o.z - zPos;
-      if (o.kind === 'ramp' && Math.abs(relZ) <= o.halfZ + 0.5) {
-        const prog = THREE.MathUtils.clamp((relZ + o.halfZ) / (o.halfZ * 1.85), 0, 1);
-        sSupportY = Math.max(sSupportY, prog * o.height);
-      } else if (o.kind !== 'ramp' && Math.abs(relZ) <= o.halfZ + 0.55 && this.suspectY >= o.height - 0.9) {
-        sSupportY = Math.max(sSupportY, o.height);
+    } else if (!dangerInLane && this.suspectDecisionCd <= 0 && (!this.suspectPerk || this.suspectPerk === 'suya')) {
+      // 2. Actively race for road perks (GLE, Private Jet, Uber, Okada, Spicy Street Food) when safe!
+      let targetPerkLane = -1;
+      let closestPerkD = 22;
+      for (const p of this.pickups) {
+        if (p.collected || p.type === 'coin' || p.type === 'note') continue;
+        const dAhead = zPos - p.z;
+        if (dAhead > 1.5 && dAhead < closestPerkD) {
+          const pLane = p.x < -1.2 ? 0 : p.x > 1.2 ? 2 : 1;
+          let blocked = false;
+          for (const o2 of this.obstacles) {
+            if (o2.hit || o2.kind === 'ramp') continue;
+            const od = zPos - o2.z;
+            if (od > -1 && od < dAhead + 5 && o2.lane === pLane) {
+              blocked = true;
+              break;
+            }
+          }
+          if (!blocked) {
+            closestPerkD = dAhead;
+            targetPerkLane = pLane;
+          }
+        }
+      }
+      if (targetPerkLane >= 0 && targetPerkLane !== this.suspectLane) {
+        // ~60% hunt instinct so both Thief and Cop regularly contest & snag perks!
+        const huntChance = 0.56 + (this.suspectCharPerks?.vehicleRate || 0) * 0.45;
+        if (Math.random() < huntChance) {
+          this.suspectLane = targetPerkLane;
+        }
+        this.suspectDecisionCd = 0.38;
       }
     }
 
-    if (this.suspectY > sSupportY + 0.05 || this.suspectVy > 0) {
-      this.suspectVy -= 38 * dt;
-      this.suspectY += this.suspectVy * dt;
-      if (this.suspectY <= sSupportY) {
-        this.suspectY = sSupportY;
-        this.suspectVy = 0;
-      }
+    const prevSuspectX = this.suspectX;
+    const suspectAgility = (this.suspectPerk === 'okada' || suspectFlying ? 14 : 11.2) * (1 + (this.suspectCharPerks?.agility || 0));
+    this.suspectX = THREE.MathUtils.lerp(this.suspectX, LANE_X[this.suspectLane], 1 - Math.exp(-suspectAgility * dt));
+    const suspectLatVel = (this.suspectX - prevSuspectX) / Math.max(dt, 0.001);
+
+    // 3. Vertical elevation: Private Jet Sky Flight OR Ramp / Danfo Roof Parkour!
+    if (suspectFlying) {
+      this.suspectY = THREE.MathUtils.lerp(this.suspectY, 6.8 + Math.sin(this.elapsed * 4 + 1) * 0.22, dt * 4.5);
+      this.suspectVy = 0;
+      this.suspectSliding = false;
     } else {
-      this.suspectY = sSupportY;
+      let sSupportY = 0;
+      for (const o of this.obstacles) {
+        if (o.hit || !o.roofTop) continue;
+        if (Math.abs(o.mesh.position.x - this.suspectX) > o.halfX + 0.5) continue;
+        const relZ = o.z - zPos;
+        if (o.kind === 'ramp' && Math.abs(relZ) <= o.halfZ + 0.5) {
+          const prog = THREE.MathUtils.clamp((relZ + o.halfZ) / (o.halfZ * 1.85), 0, 1);
+          sSupportY = Math.max(sSupportY, prog * o.height);
+        } else if (o.kind !== 'ramp' && Math.abs(relZ) <= o.halfZ + 0.55 && this.suspectY >= o.height - 0.9) {
+          sSupportY = Math.max(sSupportY, o.height);
+        }
+      }
+
+      if (this.suspectY > sSupportY + 0.05 || this.suspectVy > 0) {
+        this.suspectVy -= 38 * dt;
+        this.suspectY += this.suspectVy * dt;
+        if (this.suspectY <= sSupportY) {
+          this.suspectY = sSupportY;
+          this.suspectVy = 0;
+        }
+      } else {
+        this.suspectY = sSupportY;
+      }
     }
 
-    const closingRate = this.activePerk ? 2.6 : 0.42 * (this.bonuses?.speedMult || 1);
-    this.suspectDist = Math.max(1.2, this.suspectDist - closingRate * dt);
+    // 4. Symmetric Relative Speed & Gap Math (Thief perks pull away; Cop perks & Thief stumbles reel him in!)
+    const perkBonusOf = (perk) => {
+      if (perk === 'private_jet') return 13.5;
+      if (perk === 'gle') return 10.0;
+      if (perk === 'okada') return 8.0;
+      if (perk === 'uber') return 6.5;
+      if (perk === 'suya') return 5.5;
+      return 0;
+    };
+    const copSpdBonus = perkBonusOf(this.activePerk);
+    const thiefSpdBonus = perkBonusOf(this.suspectPerk);
+    const perkDelta = copSpdBonus - thiefSpdBonus; // >0 = Cop faster, <0 = Thief faster!
 
-    for (const o of this.obstacles) {
-      if (o.hit || o.kind === 'ramp') continue;
-      if (Math.abs(o.z - zPos) < o.halfZ + 0.3) {
-        const dx = Math.abs(o.mesh.position.x - this.suspectX);
-        if (dx < o.halfX + 0.36) {
-          const clearedJump = o.jumpable && this.suspectY > 1.0;
-          const onRoof = o.roofTop && this.suspectY >= o.height - 0.9;
-          if (!clearedJump && !onRoof) {
-            o.hit = true;
-            o.mesh.visible = false;
-            this._onSuspectArrested(true);
-            return;
+    let gapVelocity = 0; // negative = Cop closes gap, positive = Thief pulls away!
+    if (Math.abs(perkDelta) > 0.1) {
+      gapVelocity = -perkDelta * 0.36;
+    } else if (this.suspectStumbleTimer > 0) {
+      // Thief stumbled & slowed down -> Cop closes rapidly!
+      gapVelocity = -2.45;
+    } else if (this.copStumbleTimer > 3.2) {
+      // Cop just stumbled -> Thief gains brief separation!
+      gapVelocity = 0.85;
+    } else {
+      // Subtle competitive foot-chase pace based on Officer vs Runner speed stats
+      const thiefSpeedMult = 1 + (this.suspectCharPerks?.speed || 0);
+      const copSpeedMult = this.bonuses?.speedMult || 1;
+      gapVelocity = -0.22 * (copSpeedMult / thiefSpeedMult);
+    }
+    this.suspectDist = THREE.MathUtils.clamp(this.suspectDist + gapVelocity * dt, 1.2, 28.0);
+
+    // 5. Symmetric Obstacle Collisions for the AI Thief (GLE smashes, Uber shield blocks 1 hit, light stumble shrinks gap, 2nd stumble or heavy crash arrests!)
+    if (!suspectFlying) {
+      const suspectHalfX = suspectInGLE ? 0.92 : 0.38;
+      for (const o of this.obstacles) {
+        if (o.hit || o.kind === 'ramp') continue;
+        if (Math.abs(o.z - zPos) < o.halfZ + 0.34) {
+          const dx = Math.abs(o.mesh.position.x - this.suspectX);
+          if (dx < o.halfX + suspectHalfX) {
+            const clearedJump = o.jumpable && this.suspectY > 1.0;
+            const clearedSlide = o.slideable && this.suspectSliding;
+            const onRoof = o.roofTop && this.suspectY >= o.height - 0.9;
+            if (!clearedJump && !clearedSlide && !onRoof) {
+              o.hit = true;
+              o.mesh.visible = false;
+
+              if (suspectInGLE) {
+                // Thief's GLE smashes straight through the obstacle!
+                this._spawnCrashScatter(o.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xffcf33, 18);
+                this.sfx.playCrash(false);
+                continue;
+              }
+
+              if (this.suspectPerk === 'uber' && this.suspectUberShield) {
+                // Thief's Uber shield absorbs the hit and drops him back on foot!
+                this.suspectUberShield = false;
+                this._endSuspectPerk();
+                this._spawnCrashScatter(o.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), 0x38bdf8, 18);
+                this.sfx.playCrash(false);
+                this.suspectDist = Math.max(2.2, this.suspectDist - 2.4);
+                continue;
+              }
+
+              // Light obstacle (hawker, food vendor, suya stand, barrier): 1st hit stumbles & shrinks gap; 2nd hit or already close -> ARRESTED!
+              if (!o.heavy && this.suspectDist > 3.6 && this.suspectStumbleCount === 0) {
+                if (this.suspectPerk === 'okada') this._endSuspectPerk();
+                this.suspectStumbleCount = 1;
+                this.suspectStumbleTimer = 2.6;
+                this.suspectDist = Math.max(2.1, this.suspectDist - 4.2);
+                const col =
+                  o.kind === 'hawker' || o.kind === 'crossing_hawker'
+                    ? 0x38bdf8
+                    : o.kind === 'suya_stand'
+                    ? 0xff5a1f
+                    : 0xffc800;
+                this._spawnCrashScatter(o.mesh.position.clone().add(new THREE.Vector3(0, 1.1, 0)), col, 20);
+                this.sfx.playCrash(false);
+                if (o.kind === 'hawker' || o.kind === 'crossing_hawker') {
+                  this.sfx.playVoice('hawker_crash', false, 0);
+                }
+                continue;
+              }
+
+              // Heavy crash OR 2nd stumble while rattled OR hit right in front of the Cop -> BUSTED!
+              this._onSuspectArrested(true);
+              return;
+            }
           }
         }
       }
     }
 
-    if (!isFlying && this.suspectDist <= 1.55) {
+    // 6. Direct Tackle Arrest if Cop closes gap on the same altitude band!
+    if (Math.abs(this.playerY - this.suspectY) < 2.2 && this.suspectDist <= 1.65) {
       this._onSuspectArrested(false);
       return;
     }
 
-    this.thief.root.visible = true;
-    this.thief.root.position.set(this.suspectX, this.suspectY, -this.suspectDist);
-    this.thief.root.rotation.y = Math.PI;
-    this._animateThief(dt, this.currentSpeed * 0.48, true);
+    // 7. Visuals, Vehicle Wheel Spin, Pepper Sparks & Stumble Wobble on suspectGroup!
+    if (this.suspectGroup) {
+      this.suspectGroup.visible = true;
+      this.suspectGroup.position.set(this.suspectX, this.suspectY, -this.suspectDist);
+      const wobble = this.suspectStumbleTimer > 0 ? Math.sin(this.elapsed * 28) * 0.16 : 0;
+      const lean = THREE.MathUtils.clamp(suspectLatVel * (suspectFlying ? -0.05 : -0.025), -0.4, 0.4);
+      this.suspectGroup.rotation.z = lean + wobble;
+    }
+
+    this.suspectDustTimer -= dt;
+    if (this.suspectDustTimer <= 0 && (this.suspectPerk === 'suya' || suspectInVehicle)) {
+      this.suspectDustTimer = 0.08;
+      const pCol =
+        this.suspectPerk === 'suya'
+          ? 0xff5a1f
+          : suspectFlying
+          ? 0xbae6fd
+          : 0xe2e8f0;
+      this._spawnDustPuff(
+        new THREE.Vector3(this.suspectX, this.suspectY + (suspectFlying ? 0.4 : 0.18), -this.suspectDist + 1.5),
+        pCol
+      );
+    }
+
+    if (suspectFlying && this.suspectVehicleMeshes) {
+      this.suspectVehicleMeshes.private_jet.rotation.x = Math.sin(this.elapsed * 3.2) * 0.04;
+    } else if ((suspectInGLE || this.suspectPerk === 'uber') && this.suspectVehicleMeshes) {
+      const wheels = this.suspectVehicleMeshes[this.suspectPerk]?.userData?.wheels || [];
+      wheels.forEach((w) => (w.rotation.x -= dt * this.currentSpeed * 0.95));
+    } else if (this.suspectPerk === 'okada' && this.suspectVehicleMeshes) {
+      const wheels = this.suspectVehicleMeshes.okada.userData.wheels || [];
+      wheels.forEach((w) => (w.rotation.x -= dt * this.currentSpeed * 1.15));
+      this.thief.root.visible = true;
+      this.thief.bodyPivot.position.y = 0.25;
+      this.thief.bodyPivot.scale.set(1, 1, 1);
+    } else {
+      this.thief.root.visible = true;
+      this.thief.root.rotation.y = Math.PI;
+      const runRate = this.suspectPerk === 'suya' ? this.currentSpeed * 0.65 : this.suspectStumbleTimer > 0 ? this.currentSpeed * 0.3 : this.currentSpeed * 0.48;
+      this._animateThief(dt, runRate, true);
+    }
   }
 
   _gameOver(reason) {
@@ -1932,8 +2280,8 @@ export class LagosRunnerGame {
 
     if (this.role === 'thief') {
       this.police.root.position.set(this.playerX + 0.5, 0, 1.1);
-    } else {
-      this.thief.root.position.set(this.suspectX, 0, -24);
+    } else if (this.suspectGroup) {
+      this.suspectGroup.position.set(this.suspectX, this.suspectY, -Math.max(24, this.suspectDist + 6));
     }
 
     if (this.store && this.naira > 0) {
@@ -1980,7 +2328,10 @@ export class LagosRunnerGame {
         this.introStage = 10;
         this._mountRoleActors();
         this.thief.root.visible = true;
-        this.thief.root.position.set(0, 0, -2.5);
+        if (this.suspectGroup) {
+          this.suspectGroup.visible = true;
+          this.suspectGroup.position.set(0, 0, -2.5);
+        }
         this.thief.root.rotation.y = Math.PI;
         this.thief.laptop.position.set(-0.32, 1.15, 0.08);
         this.thief.laptop.scale.setScalar(0.75);
@@ -1991,7 +2342,7 @@ export class LagosRunnerGame {
       if (t < 1.35) {
         const p = Math.min(1, t / 1.35);
         this.police.root.rotation.y = THREE.MathUtils.lerp(0, Math.PI, Math.min(1, p * 1.4));
-        this.thief.root.position.z = THREE.MathUtils.lerp(-2.5, -8.5, p);
+        if (this.suspectGroup) this.suspectGroup.position.z = THREE.MathUtils.lerp(-2.5, -8.5, p);
         this._animatePolice(dt, 14);
         this._animateThief(dt, 14, true);
         this.camera.position.lerp(new THREE.Vector3(0, 5.4, 8.7), dt * 4.5);
@@ -2072,8 +2423,9 @@ export class LagosRunnerGame {
   }
 
   _updatePlaying(dt) {
-    // 1. Toned-down, smooth difficulty curve + balanced Character & Outfit Speed Micro-Perk!
-    this.baseSpeed = Math.min(32.5, 16.8 + this.distance * 0.0068) * (this.bonuses?.speedMult || 1);
+    // 1. Toned-down, smooth difficulty curve + balanced Character & Outfit Speed Micro-Perk (+ brisker Police Pursuit pace!)
+    const rolePace = this.role === 'police' ? 1.07 : 1.0;
+    this.baseSpeed = Math.min(34.5, 16.8 + this.distance * 0.0068) * rolePace * (this.bonuses?.speedMult || 1);
     let perkSpeedBonus = 0;
     if (this.activePerk === 'private_jet') perkSpeedBonus = 13.5;
     else if (this.activePerk === 'gle') perkSpeedBonus = 10.0;
@@ -2266,7 +2618,7 @@ export class LagosRunnerGame {
       isSliding: this.isSliding,
       isFlying,
       activePerk: this.activePerk,
-      policeDist: this.policeDist,
+      policeDist: this.role === 'police' ? Math.max(1.5, this.suspectDist * 0.65) : this.policeDist,
       isRaining: this.isRaining,
     });
 
@@ -2322,9 +2674,10 @@ export class LagosRunnerGame {
 
     // 3. Rival Counterpart: Police Chasing Behind (Thief Role) OR AI Suspect Fleeing Ahead (Police Role)!
     if (this.role === 'police') {
+      if (this.copStumbleTimer > 0) this.copStumbleTimer = Math.max(0, this.copStumbleTimer - dt);
       this._updateAISuspect(dt, isFlying);
       if (!this.activePerk) {
-        this.ui.setVignette(this.suspectDist <= 3.0 ? 'boost' : '');
+        this.ui.setVignette(this.copStumbleTimer > 0 ? 'danger' : this.suspectDist <= 3.0 ? 'boost' : '');
       }
       this.policeSirenLight.intensity = this.suspectDist <= 4.5 || this.isBlackout ? 3.2 : 1.2;
       this.policeSirenLight.color.setHex(Math.floor(this.elapsed * 9) % 2 === 0 ? 0xff2222 : 0x2277ff);
@@ -2585,9 +2938,12 @@ export class LagosRunnerGame {
       }
     }
 
-    // 7. Distance-based wave spawning: generous breathing room for smooth, fun & fair playability!
+    // 7. Distance-based wave spawning: slightly tighter & faster-paced in Police Pursuit Mode!
     this.distSinceLastWave += dz;
-    const minWaveGap = Math.max(19.5, 27.5 - this.heatLevel * 1.4);
+    const minWaveGap =
+      this.role === 'police'
+        ? Math.max(17.5, 25.5 - this.heatLevel * 1.45)
+        : Math.max(19.5, 27.5 - this.heatLevel * 1.4);
     if (this.distSinceLastWave >= minWaveGap) {
       this.distSinceLastWave = 0;
       this._spawnWave();
@@ -2632,12 +2988,30 @@ export class LagosRunnerGame {
       }
     }
 
-    // 9. Update pickups
+    // 9. Update pickups (in Police Mode, BOTH the fleeing AI Thief and the Policeman contest road perks!)
+    const suspectZPos = -this.suspectDist;
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const p = this.pickups[i];
       p.z += dz;
       p.mesh.position.z = p.z;
       p.mesh.rotation.y += dt * 3.4;
+
+      // AI Thief steals road perks (GLE, Uber, Okada, Private Jet, Spicy Street Food) if he hits them first!
+      if (
+        this.role === 'police' &&
+        !p.collected &&
+        p.type !== 'coin' &&
+        p.type !== 'note' &&
+        Math.abs(p.z - suspectZPos) < 1.65 &&
+        Math.abs(p.x - this.suspectX) < 1.38 &&
+        Math.abs((p.y ?? 1.1) - (this.suspectY + 1.0)) < 2.2
+      ) {
+        p.collected = true;
+        this.scene.remove(p.mesh);
+        this.pickups.splice(i, 1);
+        this._activateSuspectPerk(p.type);
+        continue;
+      }
 
       const dy = Math.abs((p.y ?? 1.1) - (this.playerY + 1.0));
       const pickupRadiusX = 1.25 + (this.bonuses?.magnetBonus || 0);
@@ -2696,7 +3070,7 @@ export class LagosRunnerGame {
     this.runCycle += dt * rate;
     const s = Math.sin(this.runCycle);
 
-    if (!isAISuspect && this.isSliding) {
+    if ((!isAISuspect && this.isSliding) || (isAISuspect && this.suspectSliding)) {
       this.thief.bodyPivot.scale.set(1, 0.52, 1);
       this.thief.bodyPivot.position.y = -0.15;
       return;
