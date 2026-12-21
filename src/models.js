@@ -2471,29 +2471,33 @@ export function createVehiclePickup(type) {
 }
 
 /**
- * SCULPTED 3D Stunt Street Ramp leading up onto Danfo / Tro-Tro / City Bus Roofs!
- * Length = 5.4 (z: +2.7 -> -2.7), rises cleanly from y = 0 up to y = 2.48!
+ * SCULPTED 3D Stunt Street Ramp leading smoothly onto Danfo / Tro-Tro / Micra / City Bus Roofs!
+ * Length = 6.0 (z: +3.0 low entrance -> -3.0 top plateau at targetHeight)!
  */
-export function createBusRamp() {
+export function createBusRamp(targetHeight = 2.52) {
   const g = new THREE.Group();
+  const halfLen = 3.0;
+  const topH = targetHeight;
 
-  // Wedge profile extruded across lane width (2.15)
+  // Wedge profile with a subtle flat top lip (-3.0 to -2.55) so climbing into Bus 1 roof looks & feels seamless!
   const shape = new THREE.Shape();
-  shape.moveTo(-2.7, 0); // top/front edge (-Z)
-  shape.lineTo(2.7, 0);  // bottom entrance (+Z)
-  shape.lineTo(-2.7, 2.48); // bus roof height!
+  shape.moveTo(-halfLen, 0);
+  shape.lineTo(halfLen, 0);
+  shape.lineTo(-halfLen + 0.45, topH);
+  shape.lineTo(-halfLen, topH);
   shape.closePath();
 
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: 2.1, bevelEnabled: false });
-  geo.translate(0, 0, -1.05);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 2.15, bevelEnabled: false });
+  geo.translate(0, 0, -1.075);
   geo.rotateY(-Math.PI / 2);
 
   const body = new THREE.Mesh(geo, MATS.steel);
   g.add(body);
 
-  // Glowing yellow-black striped ramp chevron surface on top slope!
-  const slopeLen = Math.hypot(5.4, 2.48);
-  const slopeAngle = Math.atan2(2.48, 5.4);
+  // Glowing yellow-black chevron ramp surface on the incline!
+  const runLen = halfLen * 2 - 0.45;
+  const slopeLen = Math.hypot(runLen, topH);
+  const slopeAngle = Math.atan2(topH, runLen);
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 512;
@@ -2502,7 +2506,7 @@ export function createBusRamp() {
   ctx.fillRect(0, 0, 256, 512);
   ctx.strokeStyle = '#ffd13b';
   ctx.lineWidth = 28;
-  for (let y = 60; y < 500; y += 110) {
+  for (let y = 55; y < 500; y += 105) {
     ctx.beginPath();
     ctx.moveTo(32, y + 55);
     ctx.lineTo(128, y);
@@ -2513,18 +2517,34 @@ export function createBusRamp() {
   deckTex.colorSpace = THREE.SRGBColorSpace;
 
   const deck = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.05, slopeLen),
+    new THREE.PlaneGeometry(2.08, slopeLen),
     new THREE.MeshStandardMaterial({
       map: deckTex,
       emissive: 0x422006,
       emissiveMap: deckTex,
-      emissiveIntensity: 0.45,
-      roughness: 0.5,
+      emissiveIntensity: 0.52,
+      roughness: 0.48,
     })
   );
-  deck.position.set(0, 1.26, 0);
+  deck.position.set(0, topH * 0.5 + 0.025, 0.225);
   deck.rotation.x = -Math.PI / 2 + slopeAngle;
   g.add(deck);
+
+  // Bright yellow safety side-rails along the ramp edges so it pops clearly in traffic!
+  [-1.08, 1.08].forEach((x) => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.18, slopeLen), MATS.gold);
+    rail.position.set(x, topH * 0.5 + 0.08, 0.225);
+    rail.rotation.x = slopeAngle;
+    g.add(rail);
+  });
+
+  // Flat top transition plate meeting the bus roof edge cleanly
+  const topLip = new THREE.Mesh(
+    new THREE.BoxGeometry(2.14, 0.08, 0.52),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 })
+  );
+  topLip.position.set(0, topH - 0.01, -halfLen + 0.25);
+  g.add(topLip);
 
   return enableShadows(g);
 }

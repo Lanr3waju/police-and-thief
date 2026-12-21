@@ -85,6 +85,10 @@ export class LagosRunnerGame {
     this.isSliding = false;
     this.slideTimer = 0;
     this.jumpBuffer = 0;
+    this.coyoteTimer = 0;
+    this.onRamp = false;
+    this.rampGraceTimer = 0;
+    this.policeY = 0;
     this.runCycle = 0;
     this.footstepTimer = 0;
     this.dustTimer = 0;
@@ -656,10 +660,10 @@ export class LagosRunnerGame {
   jump() {
     if (this.state !== 'PLAYING') return;
     if (this.activePerk === 'gle' || this.activePerk === 'uber' || this.activePerk === 'private_jet') return;
-    if (this.isGrounded) {
+    if (this.isGrounded || this.coyoteTimer > 0) {
       this._doJump();
     } else {
-      this.jumpBuffer = 0.16;
+      this.jumpBuffer = 0.18;
     }
   }
 
@@ -667,7 +671,7 @@ export class LagosRunnerGame {
     if (this.state !== 'PLAYING') return;
     if (this.activePerk === 'gle' || this.activePerk === 'uber' || this.activePerk === 'private_jet') return;
     if (!this.isGrounded) {
-      this.playerVy = -26;
+      this.playerVy = -28;
     }
     this.isSliding = true;
     this.slideTimer = 0.62;
@@ -678,7 +682,9 @@ export class LagosRunnerGame {
     this.isGrounded = false;
     this.isSliding = false;
     this.slideTimer = 0;
-    this.playerVy = 14.8;
+    this.coyoteTimer = 0;
+    const speedScale = Math.pow(Math.max(1, this.currentSpeed / 19.5), 0.75);
+    this.playerVy = 15.0 * speedScale;
     this.jumpBuffer = 0;
     this.sfx.playJump();
   }
@@ -709,6 +715,10 @@ export class LagosRunnerGame {
     this.isSliding = false;
     this.slideTimer = 0;
     this.jumpBuffer = 0;
+    this.coyoteTimer = 0;
+    this.onRamp = false;
+    this.rampGraceTimer = 0;
+    this.policeY = 0;
 
     this.distance = 0;
     this.naira = 0;
@@ -842,33 +852,88 @@ export class LagosRunnerGame {
       this._spawnPickup(chosen, safeLane, spawnZ);
     }
 
-    // ELEVATED RAMP + DANFO BUS-ROOF PARKOUR CHAIN (~24% of standard waves when not in special event!)
-    if (!this.activeEvent && this.activePerk !== 'private_jet' && Math.random() < 0.24) {
+    // ELEVATED RAMP + DANFO BUS-ROOF PARKOUR CHAIN (~28% of standard waves when not in special event!)
+    if (!this.activeEvent && this.activePerk !== 'private_jet' && Math.random() < 0.28) {
+      const isMicra = this.city.vehicle.primaryKind === 'micra';
+      const busHalfZ = isMicra ? 1.85 : 2.48;
+      const roofH = isMicra ? 1.8 : 2.52;
+      const rampHalfZ = 3.0;
       const rampLane = safeLane;
-      // Ramp rises from y=0 -> y=2.48 leading straight onto Bus 1 roof!
+
+      // 1. Stunt Ramp leading seamlessly onto a bumper-to-bumper 2-Bus Elevated Runway (Bus 1A + Bus 1B)
       this._spawnObstacle('ramp', rampLane, spawnZ);
-      this._spawnObstacle('danfo', rampLane, spawnZ - 5.1);
-      // Elevated roof coins on Bus 1!
-      this._spawnCoinLine(rampLane, spawnZ - 3.6, 3, false, 3.45);
+      const bus1AZ = spawnZ - (rampHalfZ + busHalfZ - 0.35);
+      const bus1BZ = bus1AZ - (busHalfZ * 2 + 0.18);
+      this._spawnObstacle('danfo', rampLane, bus1AZ);
+      this._spawnObstacle('danfo', rampLane, bus1BZ);
 
-      // Jumpable roof-to-roof gap onto Bus 2 (same lane or adjacent lane hop!)
-      const bus2Lane = Math.random() < 0.55 ? rampLane : otherLanes[0];
-      this._spawnObstacle('danfo', bus2Lane, spawnZ - 14.5);
-      this._spawnCoinLine(bus2Lane, spawnZ - 13.0, 3, true, 3.45);
+      // Ascending guide coins up the ramp + coins along Bus 1 runway!
+      this._spawnSingleCoin(rampLane, spawnZ + 0.8, roofH * 0.48 + 0.85, false);
+      this._spawnSingleCoin(rampLane, spawnZ - 1.2, roofH * 0.88 + 0.85, false);
+      this._spawnCoinLine(rampLane, bus1AZ + 0.9, 4, false, roofH + 0.95);
 
-      // Optional 3rd bus in the elevated chain at higher heat!
-      if (this.heatLevel >= 2 && Math.random() < 0.6) {
-        this._spawnObstacle('danfo', bus2Lane, spawnZ - 23.8);
-        this._spawnCoinLine(bus2Lane, spawnZ - 22.3, 3, false, 3.45);
-        this.distSinceLastWave = -16; // Give generous clear landing space after the 3-bus chain
-      } else {
-        this.distSinceLastWave = -9;
+      // 2. Speed-scaled jumpable roof-to-roof gap onto Bus 2A + Bus 2B (same lane or adjacent ±1 lane!)
+      const gap1 = Math.min(11.5, Math.max(6.0, this.currentSpeed * 0.36));
+      const bus1BackZ = bus1BZ - busHalfZ;
+      const adjacentLanes = rampLane === 1 ? [0, 2] : [1];
+      const bus2Lane =
+        Math.random() < 0.5
+          ? rampLane
+          : adjacentLanes[Math.floor(Math.random() * adjacentLanes.length)];
+
+      // Visual jumping arc of coins over the gap so the jump spot is 100% intuitive!
+      const midGapZ = bus1BackZ - gap1 * 0.5;
+      const midGapLane = Math.random() < 0.5 ? rampLane : bus2Lane;
+      this._spawnSingleCoin(midGapLane, midGapZ + 1.4, roofH + 1.9, false);
+      this._spawnSingleCoin(bus2Lane, midGapZ, roofH + 2.35, true);
+      this._spawnSingleCoin(bus2Lane, midGapZ - 1.4, roofH + 1.85, false);
+
+      const bus2AZ = bus1BackZ - gap1 - busHalfZ;
+      const bus2BZ = bus2AZ - (busHalfZ * 2 + 0.18);
+      this._spawnObstacle('danfo', bus2Lane, bus2AZ);
+      this._spawnObstacle('danfo', bus2Lane, bus2BZ);
+      this._spawnCoinLine(bus2Lane, bus2AZ + 0.9, 4, true, roofH + 0.95);
+
+      // ~40% of chains: park an adjacent staggered bus beside Bus 2B so players can swipe roof-to-roof sideways too (keeping 3rd lane open!)
+      let sideBusLane = -1;
+      if (Math.random() < 0.4) {
+        const adjSide = bus2Lane === 1 ? [0, 2] : [1];
+        sideBusLane = adjSide[Math.floor(Math.random() * adjSide.length)];
+        this._spawnObstacle('danfo', sideBusLane, bus2BZ - busHalfZ * 0.5);
+        this._spawnCoinLine(sideBusLane, bus2BZ, 3, false, roofH + 0.95);
       }
 
-      // Add a street hazard in one non-ramp lane so the road stays busy below
-      const sideHazardLane = otherLanes.find((l) => l !== bus2Lane) ?? otherLanes[0];
-      this._spawnObstacle(Math.random() < 0.5 ? 'keke' : 'hawker', sideHazardLane, spawnZ - 3);
-      this.lastSafeLane = bus2Lane;
+      let chainEndZ = sideBusLane >= 0 ? bus2BZ - busHalfZ * 1.5 : bus2BZ - busHalfZ;
+      let finalLane = bus2Lane;
+
+      // 3. Optional 3rd elevated bus section (either roof-to-roof jump OR adjacent lane bus roof!)
+      if (Math.random() < 0.55) {
+        const gap2 = Math.min(11.5, Math.max(6.0, this.currentSpeed * 0.36));
+        const adj2 = bus2Lane === 1 ? [0, 2] : [1];
+        const bus3Lane =
+          Math.random() < 0.55 ? bus2Lane : adj2[Math.floor(Math.random() * adj2.length)];
+        const midGap2Z = chainEndZ - gap2 * 0.5;
+        this._spawnSingleCoin(bus3Lane, midGap2Z, roofH + 2.3, true);
+
+        const bus3AZ = chainEndZ - gap2 - busHalfZ;
+        const bus3BZ = bus3AZ - (busHalfZ * 2 + 0.18);
+        this._spawnObstacle('danfo', bus3Lane, bus3AZ);
+        this._spawnObstacle('danfo', bus3Lane, bus3BZ);
+        this._spawnCoinLine(bus3Lane, bus3AZ + 0.8, 4, false, roofH + 0.95);
+        chainEndZ = bus3BZ - busHalfZ;
+        finalLane = bus3Lane;
+      }
+
+      // Street hazard in an unused side lane below so the street stays lively
+      const sideLane = otherLanes.find((l) => l !== bus2Lane && l !== finalLane) ?? otherLanes[0];
+      if (sideLane !== rampLane) {
+        this._spawnObstacle(Math.random() < 0.5 ? 'keke' : 'hawker', sideLane, bus1AZ - 1.5);
+      }
+
+      // Reserve exact clear landing space after the full elevated bus chain!
+      const totalChainLen = spawnZ - chainEndZ;
+      this.distSinceLastWave = -(totalChainLen + 8);
+      this.lastSafeLane = finalLane;
       this.lastWaveNeededJump = false;
       return;
     }
@@ -997,21 +1062,26 @@ export class LagosRunnerGame {
     let roofTop = false;
 
     switch (kind) {
-      case 'ramp':
-        mesh = createBusRamp();
-        height = 2.48;
-        halfZ = 2.7;
-        halfX = 1.05;
+      case 'ramp': {
+        const isMicra = this.city.vehicle.primaryKind === 'micra';
+        const rampH = isMicra ? 1.8 : 2.52;
+        mesh = createBusRamp(rampH);
+        height = rampH;
+        halfZ = 3.0;
+        halfX = 1.08;
         roofTop = true;
         break;
-      case 'danfo':
+      }
+      case 'danfo': {
+        const isMicra = this.city.vehicle.primaryKind === 'micra';
         mesh = createDanfo(this.city);
-        height = this.city.vehicle.primaryKind === 'micra' ? 1.85 : 2.48;
-        halfZ = this.city.vehicle.primaryKind === 'micra' ? 1.85 : 2.45;
-        halfX = this.city.vehicle.primaryKind === 'micra' ? 0.92 : 1.04;
+        height = isMicra ? 1.8 : 2.52;
+        halfZ = isMicra ? 1.85 : 2.48;
+        halfX = isMicra ? 0.94 : 1.06;
         heavy = true;
         roofTop = true;
         break;
+      }
       case 'patrol_van':
         mesh = createPolicePatrolVan();
         height = 2.2;
@@ -1113,6 +1183,20 @@ export class LagosRunnerGame {
       roofTop,
       nearMissed: false,
       hit: false,
+    });
+  }
+
+  _spawnSingleCoin(lane, z, yHeight = 1.08, isNote = false) {
+    const mesh = createNairaCoin(isNote);
+    mesh.position.set(LANE_X[lane], yHeight, z);
+    this.scene.add(mesh);
+    this.pickups.push({
+      type: isNote ? 'note' : 'coin',
+      mesh,
+      z,
+      x: LANE_X[lane],
+      y: yHeight,
+      collected: false,
     });
   }
 
@@ -1626,6 +1710,35 @@ export class LagosRunnerGame {
       this.whooshTimer = 3.5 + Math.random() * 4.5;
     }
 
+    // 1.5 Advance ALL obstacle positions FIRST so ramp climbing, bus-roof support & collisions use the EXACT SAME frame Z!
+    for (let i = this.obstacles.length - 1; i >= 0; i--) {
+      const o = this.obstacles[i];
+      o.z += (this.currentSpeed + o.extraSpeed) * dt;
+      o.mesh.position.z = o.z;
+
+      // SMART HAWKER INTERCEPTION: Crossing hawkers step actively into the player's lane on approach
+      if (o.crossDir !== 0 && o.z > -40 && o.z < -4.5) {
+        const diffX = this.playerX - o.mesh.position.x;
+        const step = Math.sign(diffX) * Math.min(Math.abs(diffX), 3.6 * dt);
+        o.mesh.position.x = THREE.MathUtils.clamp(o.mesh.position.x + step, -3.1, 3.1);
+      }
+
+      if (o.policeRig) {
+        o.policeRig.rightArm.shoulder.rotation.x = -1.9 + Math.sin(this.distance * 0.9) * 0.55;
+      }
+
+      if (o.mesh.userData.sirens) {
+        const blink = Math.floor(this.elapsed * 10) % 2 === 0;
+        o.mesh.userData.sirens.red.visible = blink;
+        o.mesh.userData.sirens.blue.visible = !blink;
+      }
+
+      if (o.mesh.userData.hazards) {
+        const hzOn = Math.floor(this.elapsed * 4) % 2 === 0;
+        o.mesh.userData.hazards.forEach((h) => (h.visible = hzOn));
+      }
+    }
+
     // 2. Player lateral movement, Private Jet sky altitude, Ramp climbing, Bus-Roof running & Jump!
     const targetX = LANE_X[this.lane];
     const isFlying = this.activePerk === 'private_jet';
@@ -1635,6 +1748,8 @@ export class LagosRunnerGame {
     const lateralVel = (this.playerX - prevX) / Math.max(dt, 0.001);
 
     if (this.jumpBuffer > 0) this.jumpBuffer -= dt;
+    if (this.rampGraceTimer > 0) this.rampGraceTimer -= dt;
+    this.onRamp = false;
 
     if (isFlying) {
       // Smooth Private Jet high-altitude flight + continuous free sky coins & notes!
@@ -1642,6 +1757,7 @@ export class LagosRunnerGame {
       this.playerVy = 0;
       this.isGrounded = false;
       this.isSliding = false;
+      this.coyoteTimer = 0;
 
       this.skyCoinTimer -= dt;
       if (this.skyCoinTimer <= 0) {
@@ -1650,44 +1766,54 @@ export class LagosRunnerGame {
         this._spawnCoinLine(skyLane, -62, 4, Math.random() < 0.45, 7.0);
       }
     } else {
-      // Compute dynamic ground / ramp / Danfo bus-roof elevation under the runner!
+      // Compute dynamic ground / ramp / Danfo bus-roof elevation under the runner using CURRENT-frame o.z!
       let supportY = 0;
       for (const o of this.obstacles) {
         if (o.hit || !o.roofTop) continue;
-        if (Math.abs(o.mesh.position.x - this.playerX) > o.halfX + 0.35) continue;
+        if (Math.abs(o.mesh.position.x - this.playerX) > o.halfX + 0.48) continue;
 
-        if (o.kind === 'ramp' && Math.abs(o.z) <= o.halfZ + 0.45) {
-          // Smooth incline from y=0 at entrance (+halfZ) up to y=2.48 at top (-halfZ)
-          const progress = THREE.MathUtils.clamp((o.halfZ - o.z) / (o.halfZ * 2), 0, 1);
-          const rampY = progress * 2.48;
-          if (this.playerY <= rampY + 0.55) {
+        if (o.kind === 'ramp' && Math.abs(o.z) <= o.halfZ + 0.55) {
+          // Correct incline direction: entrance hits player at o.z = -halfZ (y=0), top reaches bus roof at o.z = +halfZ (y=o.height)!
+          const progress = THREE.MathUtils.clamp((o.z + o.halfZ) / (o.halfZ * 1.85), 0, 1);
+          const rampY = progress * o.height;
+          if (this.playerVy <= 4.0 && this.playerY <= rampY + 0.85) {
             supportY = Math.max(supportY, rampY);
+            this.onRamp = true;
+            if (progress >= 0.45) this.rampGraceTimer = 0.24;
           }
-        } else if (o.kind !== 'ramp' && Math.abs(o.z) <= o.halfZ + 0.45) {
-          // Standing / landing cleanly on top of a Danfo / City Bus / Patrol Van roof!
-          if (this.playerY >= o.height - 0.68 && this.playerVy <= 3.5) {
+        } else if (o.kind !== 'ramp' && o.z >= -o.halfZ - 0.35 && o.z <= o.halfZ + 0.55) {
+          // Standing, transitioning from ramp, or landing cleanly on top of a Danfo / Micra / Bus / Patrol Van roof!
+          if (
+            this.playerVy <= 4.5 &&
+            (this.playerY >= o.height - 0.95 || (this.onRamp && this.playerY >= o.height * 0.45) || this.rampGraceTimer > 0)
+          ) {
             supportY = Math.max(supportY, o.height);
           }
         }
       }
 
-      if (this.playerY > supportY + 0.05 || !this.isGrounded) {
-        this.playerVy -= 38 * dt;
+      if (this.playerY > supportY + 0.06 || !this.isGrounded) {
+        const speedScale = Math.pow(Math.max(1, this.currentSpeed / 19.5), 0.75);
+        this.playerVy -= 38 * speedScale * speedScale * dt;
         this.playerY += this.playerVy * dt;
+        if (this.coyoteTimer > 0) this.coyoteTimer -= dt;
         if (this.playerY <= supportY) {
           this.playerY = supportY;
           this.playerVy = 0;
           this.isGrounded = true;
+          this.coyoteTimer = 0.14;
           this._spawnDustPuff(new THREE.Vector3(this.playerX, supportY + 0.12, 0.2));
           if (this.jumpBuffer > 0) this._doJump();
         }
       } else {
-        // Track rising ramp smoothly or drop off bus-roof edge naturally!
-        if (supportY < this.playerY - 0.25) {
+        // Track rising ramp smoothly, stay locked on bus roofs, or step off edge naturally with Coyote Time!
+        if (supportY < this.playerY - 0.35) {
           this.isGrounded = false;
+          this.coyoteTimer = 0.14;
         } else {
           this.playerY = supportY;
           this.isGrounded = true;
+          this.coyoteTimer = 0.14;
         }
       }
     }
@@ -1718,7 +1844,10 @@ export class LagosRunnerGame {
       this.dustTimer = this.activePerk ? 0.07 : 0.16;
       const puffColor =
         this.activePerk === 'suya' ? 0xff7b24 : this.activePerk ? 0xdddddd : 0xd8c3a5;
-      this._spawnDustPuff(new THREE.Vector3(this.playerX, 0.15, this.activePerk ? 1.8 : 0.3), puffColor);
+      this._spawnDustPuff(
+        new THREE.Vector3(this.playerX, this.playerY + 0.15, this.activePerk ? 1.8 : 0.3),
+        puffColor
+      );
     }
 
     if (this.activePerk === 'private_jet') {
@@ -1754,7 +1883,23 @@ export class LagosRunnerGame {
       }
     }
     this.policeX = THREE.MathUtils.lerp(this.policeX, this.playerX, Math.min(1, dt * 6.5));
-    this.police.root.position.set(this.policeX, 0, this.policeDist);
+    // Chasing policeman climbs ramps & chases along bus roofs smoothly behind the player!
+    let targetPoliceY = 0;
+    if (!isFlying) {
+      for (const o of this.obstacles) {
+        if (o.hit || !o.roofTop) continue;
+        if (Math.abs(o.mesh.position.x - this.policeX) > o.halfX + 0.55) continue;
+        const relZ = o.z - this.policeDist;
+        if (o.kind === 'ramp' && Math.abs(relZ) <= o.halfZ + 0.45) {
+          const pProg = THREE.MathUtils.clamp((relZ + o.halfZ) / (o.halfZ * 1.85), 0, 1);
+          targetPoliceY = Math.max(targetPoliceY, pProg * o.height);
+        } else if (o.kind !== 'ramp' && Math.abs(relZ) <= o.halfZ + 0.55) {
+          targetPoliceY = Math.max(targetPoliceY, o.height);
+        }
+      }
+    }
+    this.policeY = THREE.MathUtils.lerp(this.policeY, targetPoliceY, Math.min(1, dt * 12));
+    this.police.root.position.set(this.policeX, this.policeY, this.policeDist);
     this._animatePolice(dt, this.currentSpeed * 0.48);
 
     const isDanger = this.policeDist <= 2.35 && !this.activePerk;
@@ -1956,45 +2101,22 @@ export class LagosRunnerGame {
       this._spawnWave();
     }
 
-    // 8. Update obstacles & collisions
+    // 8. Check obstacle collisions, near-misses & cleanup (positions already advanced at Step 1.5!)
     const playerHalfX = this.activePerk === 'gle' ? 0.95 : 0.45;
     for (let i = this.obstacles.length - 1; i >= 0; i--) {
       const o = this.obstacles[i];
-      o.z += (this.currentSpeed + o.extraSpeed) * dt;
-      o.mesh.position.z = o.z;
 
-      // SMART HAWKER INTERCEPTION: Crossing hawkers step actively into the player's lane on approach
-      // so running straight without dodging or jumping WILL collide & scatter their tray!
-      if (o.crossDir !== 0 && o.z > -40 && o.z < -4.5) {
-        const diffX = this.playerX - o.mesh.position.x;
-        const step = Math.sign(diffX) * Math.min(Math.abs(diffX), 3.6 * dt);
-        o.mesh.position.x = THREE.MathUtils.clamp(o.mesh.position.x + step, -3.1, 3.1);
-      }
-
-      if (o.policeRig) {
-        o.policeRig.rightArm.shoulder.rotation.x = -1.9 + Math.sin(this.distance * 0.9) * 0.55;
-      }
-
-      // Flashing police patrol van roof sirens!
-      if (o.mesh.userData.sirens) {
-        const blink = Math.floor(this.elapsed * 10) % 2 === 0;
-        o.mesh.userData.sirens.red.visible = blink;
-        o.mesh.userData.sirens.blue.visible = !blink;
-      }
-
-      // Flashing Danfo hazard lights!
-      if (o.mesh.userData.hazards) {
-        const hzOn = Math.floor(this.elapsed * 4) % 2 === 0;
-        o.mesh.userData.hazards.forEach((h) => (h.visible = hzOn));
-      }
-
-      // Collision check (skip ramps & skip buses when safely running on their roof or flying in Private Jet!)
-      if (!o.hit && o.kind !== 'ramp' && !isFlying && Math.abs(o.z) < o.halfZ + 0.52) {
+      // Collision check (skip ramps & skip buses when safely on/stepping onto their roof or flying in Private Jet!)
+      if (!o.hit && o.kind !== 'ramp' && !isFlying && Math.abs(o.z) < o.halfZ + 0.42) {
         const dx = Math.abs(o.mesh.position.x - this.playerX);
         if (dx < o.halfX + playerHalfX) {
           const clearedByJump = o.jumpable && this.playerY > 1.05;
           const clearedBySlide = o.slideable && this.isSliding;
-          const safelyOnRoof = o.roofTop && this.playerY >= o.height - 0.68;
+          const safelyOnRoof =
+            o.roofTop &&
+            (this.playerY >= o.height - 0.95 ||
+              (this.onRamp && this.playerY >= o.height * 0.45) ||
+              this.rampGraceTimer > 0);
           if (!clearedByJump && !clearedBySlide && !safelyOnRoof) {
             this._handleObstacleHit(o);
             if (this.state !== 'PLAYING') return;
@@ -2005,7 +2127,7 @@ export class LagosRunnerGame {
       // NEAR-MISS OBSTACLE DETECTOR -> Sharp stereo-panned high-velocity Doppler whoosh!
       if (!o.hit && !o.nearMissed && o.kind !== 'ramp' && !isFlying && o.z > 0.45 && o.z < 3.2) {
         const dx = Math.abs(o.mesh.position.x - this.playerX);
-        if (dx < o.halfX + 1.55 && this.playerY < o.height + 0.8) {
+        if (dx < o.halfX + 1.55 && this.playerY < o.height - 0.2) {
           o.nearMissed = true;
           const pan = o.mesh.position.x > this.playerX ? 0.65 : -0.65;
           this.sfx.playNearMiss(pan);
@@ -2057,7 +2179,7 @@ export class LagosRunnerGame {
     this.turnCamYaw = THREE.MathUtils.lerp(this.turnCamYaw, 0, Math.min(1, dt * 4.5));
 
     let camX = this.playerX * 0.45 + Math.sin(this.turnCamYaw) * 6.5;
-    let camY = isFlying ? 10.6 : 5.4 + this.playerY * 0.62;
+    let camY = isFlying ? 10.6 : 5.4 + this.playerY * 0.85;
     let camZ = isFlying ? 10.6 : this.activePerk === 'gle' ? 9.6 : 8.7;
 
     if (this.shakeTime > 0) {
@@ -2069,7 +2191,7 @@ export class LagosRunnerGame {
     this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, dt * 9));
     this.camera.lookAt(
       this.playerX * 0.35 - Math.sin(this.turnCamYaw) * 5.0,
-      isFlying ? 6.2 : 1.35 + this.playerY * 0.55,
+      isFlying ? 6.2 : 1.35 + this.playerY * 0.72,
       -9.5
     );
 
