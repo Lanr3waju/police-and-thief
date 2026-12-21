@@ -1133,85 +1133,207 @@ body,
   color: var(--ng-gold);
 }
 
-/* 5-City Nigerian Selector Strip */
+/* Unmistakable 9-City West Africa Selector (All 9 visible at a single glance!) */
+.city-chip-btn {
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.16s ease;
+}
+
+.city-chip-btn:hover {
+  transform: scale(1.03);
+  box-shadow: 0 0 18px rgba(255, 209, 59, 0.35);
+}
+
 .city-selector-wrap {
   width: 100%;
-  background: rgba(9, 18, 14, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(8, 17, 13, 0.8);
+  border: 1px solid rgba(255, 209, 59, 0.36);
   border-radius: 16px;
   padding: 9px 10px;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   text-align: center;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+}
+
+.city-selector-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
 }
 
 .city-selector-label {
   font-family: 'Chakra Petch', sans-serif;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
-  letter-spacing: 0.14em;
-  color: var(--ng-green-bright);
-  margin-bottom: 7px;
+  letter-spacing: 0.08em;
+  color: var(--ng-gold);
+}
+
+.city-explore-btn {
+  border: 1px solid rgba(25, 224, 126, 0.45);
+  background: rgba(25, 224, 126, 0.16);
+  color: #6ee7b7;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.city-explore-btn:hover {
+  background: rgba(25, 224, 126, 0.28);
 }
 
 .city-grid {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  scrollbar-width: thin;
-  -webkit-overflow-scrolling: touch;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
 }
 
 .city-card {
-  flex: 0 0 64px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.85);
-  border-radius: 11px;
+  color: rgba(255, 255, 255, 0.88);
+  border-radius: 10px;
   padding: 6px 4px;
   cursor: pointer;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 2px;
+  justify-content: center;
+  gap: 4px;
   font-family: 'Chakra Petch', sans-serif;
   transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
 }
 
 .city-card:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .city-card:active {
-  transform: scale(0.94);
+  transform: scale(0.95);
 }
 
 .city-card.active {
-  background: linear-gradient(160deg, rgba(0, 168, 89, 0.34), rgba(255, 209, 59, 0.24));
+  background: linear-gradient(150deg, rgba(0, 168, 89, 0.42), rgba(255, 209, 59, 0.28));
   border-color: var(--ng-gold);
   color: #fff;
-  box-shadow: 0 0 14px rgba(255, 209, 59, 0.32);
+  box-shadow: 0 0 14px rgba(255, 209, 59, 0.36);
 }
 
 .city-card-emoji {
-  font-size: 17px;
-  line-height: 1.1;
+  font-size: 13px;
+  line-height: 1;
 }
 
 .city-card-name {
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .city-active-desc {
   margin-top: 7px;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 700;
   color: var(--ng-gold);
   letter-spacing: 0.02em;
+}
+
+/* Full 9-City Destination Showcase Modal */
+.cities-showcase-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  overflow-y: auto;
+  max-height: 58vh;
+  padding-right: 3px;
+}
+
+.city-showcase-card {
+  width: 100%;
+  text-align: left;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 14px;
+  padding: 11px 13px;
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+
+.city-showcase-card:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.city-showcase-card.active {
+  border-color: var(--ng-gold);
+  background: linear-gradient(135deg, rgba(0, 168, 89, 0.28), rgba(255, 209, 59, 0.16));
+  box-shadow: 0 0 16px rgba(255, 209, 59, 0.22);
+}
+
+.city-sc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.city-sc-name {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+
+.city-sc-env {
+  font-size: 10px;
+  font-weight: 700;
+  color: #fde047;
+  background: rgba(250, 204, 21, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.3);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.city-sc-meta {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.city-sc-stops {
+  font-size: 10.5px;
+  color: #6ee7b7;
+  font-weight: 600;
+}
+
+.next-city-btn {
+  width: 100%;
+  border: 1px solid rgba(255, 209, 59, 0.5);
+  background: linear-gradient(135deg, rgba(255, 209, 59, 0.2), rgba(0, 168, 89, 0.24));
+  color: #fef08a;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 9px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.next-city-btn:hover {
+  background: linear-gradient(135deg, rgba(255, 209, 59, 0.3), rgba(0, 168, 89, 0.34));
 }
 
 /* Menu Wallet, Lives & Nav Row */

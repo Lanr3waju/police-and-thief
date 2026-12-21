@@ -214,6 +214,7 @@ const ui = {
     el('leaderboard-modal').classList.add('hidden');
     el('shop-modal').classList.add('hidden');
     el('casualties-modal').classList.add('hidden');
+    el('cities-modal')?.classList.add('hidden');
     el('hud').classList.remove('hidden');
     this.setHeat(1);
     this.updateLivesHUD(store.data.extraLives);
@@ -238,10 +239,26 @@ const ui = {
   setCityHUD(city) {
     const hudCity = el('hud-city-label');
     if (hudCity) hudCity.textContent = city.shortLabel;
+    const idx = Math.max(0, CITY_ORDER.indexOf(city.id));
     const chip = el('city-header-chip');
-    if (chip) chip.textContent = `${city.flag || '🇳🇬'} ${city.name.toUpperCase()} • ${city.stateTag}`;
+    if (chip) {
+      chip.textContent = `${city.flag || '🇳🇬'} ${city.name.toUpperCase()} (${idx + 1}/${CITY_ORDER.length}) • SWITCH ▾`;
+    }
     const desc = el('city-active-desc');
-    if (desc) desc.textContent = `${city.cardSubtitle} • ${city.languageTag}`;
+    if (desc) {
+      desc.textContent = `${city.environmentBadge || ''} • ${city.cardSubtitle}`;
+    }
+    const playText = el('btn-play-text');
+    if (playText) {
+      playText.textContent = `PLAY IN ${city.shortLabel}`;
+    }
+    const nextId = CITY_ORDER[(idx + 1) % CITY_ORDER.length];
+    const nextCity = getCityConfig(nextId);
+    const nextBtn = el('btn-try-next-city');
+    if (nextBtn) {
+      nextBtn.textContent = `✈️ TRY NEXT CITY: ${nextCity.flag} ${nextCity.name.toUpperCase()} (${nextCity.environmentBadge || nextCity.shortLabel}) →`;
+      nextBtn.setAttribute('data-next-city', nextId);
+    }
   },
 
   showStartMenu() {
@@ -587,7 +604,26 @@ el('shop-tabs').querySelectorAll('.shop-tab').forEach((tabBtn) => {
   });
 });
 
-// Build interactive 5-City Selector (Lagos, Oyo, Abuja, Port Harcourt, Benin/Edo)
+let cityCountryFilter = 'ALL';
+
+function selectCity(id, startImmediately = false) {
+  if (!id) return;
+  selectedCityId = id;
+  localStorage.setItem('pat_selected_city', id);
+  game.unlockAudio();
+  game.sfx.playCoin(3);
+  game.setCity(id);
+  renderCitySelector();
+  renderCitiesShowcaseModal();
+  telemetry.syncNow();
+  track('city_selected', { city: id });
+  if (startImmediately) {
+    el('cities-modal')?.classList.add('hidden');
+    game.restartImmediate();
+  }
+}
+
+// Build interactive 9-City 3x3 Selector Grid (ALL 9 West African Cities visible at once!)
 function renderCitySelector() {
   const grid = el('city-grid');
   if (!grid) return;
@@ -604,29 +640,67 @@ function renderCitySelector() {
         : c.name.split(' ')[0];
     return `
       <button type="button" class="city-card ${active}" data-city="${id}" aria-pressed="${id === selectedCityId}">
-        <span class="city-card-emoji">${c.flag || '🇳🇬'}${c.emoji}</span>
+        <span class="city-card-emoji">${c.flag || '🇳🇬'}</span>
         <span class="city-card-name">${shortName}</span>
       </button>
     `;
   }).join('');
 
   grid.querySelectorAll('.city-card').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const id = btn.getAttribute('data-city');
-      if (!id) return;
-      selectedCityId = id;
-      localStorage.setItem('pat_selected_city', id);
-      game.unlockAudio();
-      game.sfx.playCoin(3);
-      game.setCity(id);
-      renderCitySelector();
-      telemetry.syncNow();
-      track('city_selected', { city: id });
-    });
+    btn.addEventListener('click', () => selectCity(btn.getAttribute('data-city'), false));
   });
 
   ui.setCityHUD(getCityConfig(selectedCityId));
 }
+
+function renderCitiesShowcaseModal() {
+  const list = el('cities-showcase-list');
+  if (!list) return;
+  const filtered = CITY_ORDER.filter((id) => {
+    if (cityCountryFilter === 'ALL') return true;
+    return getCityConfig(id).country === cityCountryFilter;
+  });
+
+  list.innerHTML = filtered
+    .map((id) => {
+      const c = getCityConfig(id);
+      const isActive = id === selectedCityId;
+      const stopsPreview = (c.busStops || c.zones || []).slice(0, 3).join(' • ');
+      return `
+        <button type="button" class="city-showcase-card ${isActive ? 'active' : ''}" data-showcase-city="${id}">
+          <div class="city-sc-top">
+            <span class="city-sc-name">${c.flag} ${escapeHtml(c.name)} ${isActive ? '✓' : ''}</span>
+            <span class="city-sc-env">${escapeHtml(c.environmentBadge || c.stateTag)}</span>
+          </div>
+          <div class="city-sc-meta">${escapeHtml(c.vehicle.name)} • ${escapeHtml(c.foodPerk.name)}</div>
+          <div class="city-sc-stops">🚏 ${escapeHtml(stopsPreview)}</div>
+        </button>
+      `;
+    })
+    .join('');
+
+  list.querySelectorAll('[data-showcase-city]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectCity(btn.getAttribute('data-showcase-city'), false);
+      el('cities-modal').classList.add('hidden');
+    });
+  });
+}
+
+function openCitiesModal() {
+  renderCitiesShowcaseModal();
+  el('cities-modal').classList.remove('hidden');
+}
+
+el('city-country-tabs')?.querySelectorAll('.shop-tab').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    cityCountryFilter = tab.getAttribute('data-country') || 'ALL';
+    el('city-country-tabs')
+      .querySelectorAll('.shop-tab')
+      .forEach((b) => b.classList.toggle('active', b === tab));
+    renderCitiesShowcaseModal();
+  });
+});
 
 renderCitySelector();
 
@@ -749,8 +823,21 @@ el('btn-retry').addEventListener('click', () => {
   track('run_started', { city: selectedCityId });
   game.restartImmediate();
 });
-el('btn-change-city-go').addEventListener('click', () => game.returnToMenu());
-el('btn-change-city-pause').addEventListener('click', () => game.returnToMenu());
+el('btn-change-city-go').addEventListener('click', () => {
+  game.returnToMenu();
+  openCitiesModal();
+});
+el('btn-change-city-pause').addEventListener('click', () => {
+  game.returnToMenu();
+  openCitiesModal();
+});
+el('btn-open-cities-modal')?.addEventListener('click', openCitiesModal);
+el('city-header-chip')?.addEventListener('click', openCitiesModal);
+el('btn-close-cities')?.addEventListener('click', () => el('cities-modal').classList.add('hidden'));
+el('btn-try-next-city')?.addEventListener('click', () => {
+  const nextId = el('btn-try-next-city').getAttribute('data-next-city');
+  if (nextId) selectCity(nextId, true);
+});
 el('btn-pause').addEventListener('click', () => game.togglePause());
 el('btn-resume').addEventListener('click', () => game.togglePause());
 el('btn-restart-pause').addEventListener('click', () => game.restartImmediate());

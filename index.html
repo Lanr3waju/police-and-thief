@@ -97,7 +97,9 @@
             <button id="btn-open-lb" class="lb-chip-btn">🏆 RANKS</button>
           </div>
 
-          <div id="city-header-chip" class="lagos-chip">🇳🇬 LAGOS • EKO FOR SHOW</div>
+          <button type="button" id="city-header-chip" class="lagos-chip city-chip-btn" title="Switch City">
+            🇳🇬 LAGOS • EKO FOR SHOW ▾
+          </button>
           <h1 class="game-title">
             <span class="title-police">POLICE</span>
             <span class="title-amp">&amp;</span>
@@ -109,18 +111,21 @@
         </div>
 
         <div class="intro-prompt-box" id="intro-cta-box">
-          <!-- 9-City West Africa Destination Selector (Nigeria + Ghana) -->
+          <!-- Unmistakable 9-City West Africa Destination Picker (All 9 visible at a glance!) -->
           <div class="city-selector-wrap">
-            <div class="city-selector-label">SELECT CITY (🇳🇬 NIGERIA &amp; 🇬🇭 GHANA)</div>
+            <div class="city-selector-header">
+              <span class="city-selector-label">🌍 9 CITIES (NIGERIA &amp; GHANA) — SWITCH</span>
+              <button type="button" id="btn-open-cities-modal" class="city-explore-btn">🗺️ EXPLORE ALL</button>
+            </div>
             <div id="city-grid" class="city-grid" role="radiogroup" aria-label="Select West African City"></div>
             <div id="city-active-desc" class="city-active-desc">
-              Yellow Danfo • Suya • Lagos Pidgin
+              🌊 Wet Coastal Puddles • Eko Yellow Danfo • Suya
             </div>
           </div>
 
           <button id="btn-play" class="cta-btn">
             <span class="cta-icon">💻</span>
-            <span class="cta-text">CLICK LAPTOP TO START</span>
+            <span id="btn-play-text" class="cta-text">PLAY IN LAGOS</span>
           </button>
           <div class="best-row" id="start-best-row">
             <span>BEST RUN: <strong id="start-best-dist">0m</strong></span>
@@ -270,6 +275,25 @@
         </div>
       </div>
 
+      <!-- Full 9-City West Africa Destination Showcase Modal -->
+      <div id="cities-modal" class="modal-overlay hidden">
+        <div class="modal-card shop-card">
+          <div class="lb-modal-header">
+            <div>
+              <div class="lagos-chip">🌍 9 UNIQUE WEST AFRICAN CITIES</div>
+              <h2>CHOOSE YOUR CITY</h2>
+            </div>
+            <button id="btn-close-cities" class="icon-btn" aria-label="Close">✕</button>
+          </div>
+          <div class="shop-tabs" id="city-country-tabs">
+            <button type="button" class="shop-tab active" data-country="ALL">🌍 All (9)</button>
+            <button type="button" class="shop-tab" data-country="NG">🇳🇬 Nigeria (7)</button>
+            <button type="button" class="shop-tab" data-country="GH">🇬🇭 Ghana (2)</button>
+          </div>
+          <div id="cities-showcase-list" class="cities-showcase-list"></div>
+        </div>
+      </div>
+
       <!-- Pause Overlay -->
       <div id="pause-screen" class="modal-overlay hidden">
         <div class="modal-card">
@@ -341,10 +365,11 @@
 
           <div class="modal-actions">
             <button id="btn-retry" class="cta-btn">RUN AGAIN</button>
+            <button id="btn-try-next-city" class="next-city-btn">✈️ TRY ANOTHER CITY: 🇬🇭 ACCRA →</button>
             <div class="go-secondary-row">
               <button id="btn-shop-go" class="secondary-btn">🛍️ SHOP</button>
               <button id="btn-cas-go" class="secondary-btn">🚨 CASUALTIES</button>
-              <button id="btn-change-city-go" class="secondary-btn">🗺️ CITIES</button>
+              <button id="btn-change-city-go" class="secondary-btn">🗺️ ALL 9 CITIES</button>
             </div>
           </div>
         </div>

@@ -1,8 +1,16 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import {
+  EffectComposer,
+  RenderPass,
+  EffectPass,
+  BloomEffect,
+  SMAAEffect,
+  SMAAPreset,
+  ToneMappingEffect,
+  ToneMappingMode,
+  BrightnessContrastEffect,
+} from 'postprocessing';
 import {
   createThiefCharacter,
   createPoliceCharacter,
@@ -19,6 +27,8 @@ import {
   createBystander,
   createRoadsideStall,
   createExpresswayGantry,
+  createBusStopSign,
+  createRoadPuddle,
   createCityLandmark,
   createOverheadWiresAndBunting,
   createSuyaStand,
@@ -99,12 +109,14 @@ export class LagosRunnerGame {
     this.naira = 0;
     this.coinCombo = 0;
     this.coinComboTimer = 0;
-    this.baseSpeed = 19.5;
-    this.currentSpeed = 19.5;
+    this.baseSpeed = 16.8;
+    this.currentSpeed = 16.8;
     this.heatLevel = 1;
     this.perksUsed = 0;
-    this.nextMilestoneDist = 280;
+    this.nextMilestoneDist = 260;
     this.zoneIndex = 0;
+    this.roadPuddles = [];
+    this.cityAtmoPoints = null;
 
     // Police chaser state
     this.policeDist = 3.2;
@@ -192,49 +204,62 @@ export class LagosRunnerGame {
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
-      antialias: true,
+      antialias: false, // Handled cleanly in HDR HalfFloat by pmndrs/postprocessing 4x MSAA + SMAA HIGH!
       powerPreference: 'high-performance',
+      stencil: false,
     });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.98;
+    this.renderer.toneMapping = THREE.NoToneMapping;
 
-    // REAL Image-Based Reflections (RoomEnvironment PMREM) for glossy GLE, chrome, gold & wet asphalt!
+    // REAL Image-Based HDR Reflections (RoomEnvironment PMREM) for glossy GLE, chrome, gold, puddles & clearcoat!
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.65;
+    this.scene.environmentIntensity = 0.85;
     pmrem.dispose();
 
-    // Post-Processing Composer + Crisp Subtle Unreal Bloom (clean glow without washing out signs!)
-    this.composer = new EffectComposer(this.renderer);
+    // Third-Party HD 3D Post-Processing Pipeline (pmndrs/postprocessing):
+    // HDR HalfFloat + 4x Hardware MSAA + SMAA HIGH + Mipmap Bloom + ACES Filmic ToneMapping + HD Contrast!
+    const isSmallMobile = window.innerWidth < 640;
+    this.composer = new EffectComposer(this.renderer, {
+      frameBufferType: THREE.HalfFloatType,
+      multisampling: isSmallMobile ? 2 : 4,
+    });
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.22, // subtle, crisp glow
-      0.38,
-      0.94 // only genuinely bright emissive lights & sun bloom
-    );
-    this.composer.addPass(this.bloomPass);
 
-    // Warm Golden-Hour Lagos Sunlight + Hemisphere + Rim Light + Police Siren Dynamic Light!
-    this.hemiLight = new THREE.HemisphereLight(0xffe8c2, 0x2f3f36, 0.88);
+    const smaaEffect = new SMAAEffect({ preset: isSmallMobile ? SMAAPreset.MEDIUM : SMAAPreset.HIGH });
+    const bloomEffect = new BloomEffect({
+      mipmapBlur: true,
+      luminanceThreshold: 0.9,
+      intensity: 0.34,
+      radius: 0.55,
+    });
+    const toneMappingEffect = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
+    const contrastEffect = new BrightnessContrastEffect({ brightness: 0.015, contrast: 0.075 });
+
+    this.composer.addPass(
+      new EffectPass(this.camera, smaaEffect, bloomEffect, toneMappingEffect, contrastEffect)
+    );
+
+    // Warm Golden-Hour Sunlight + Hemisphere + Rim Light + Police Siren Dynamic Light!
+    this.hemiLight = new THREE.HemisphereLight(0xffe8c2, 0x2f3f36, 0.92);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xffe6b3, 1.48);
+    this.sunLight = new THREE.DirectionalLight(0xffe8ba, 1.56);
     this.sunLight.position.set(14, 24, 12);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    const shadowRes = isSmallMobile ? 1024 : 2048;
+    this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 85;
-    const d = 24;
+    const d = 22;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.bias = -0.0004;
     this.scene.add(this.sunLight);
 
     this.rimLight = new THREE.DirectionalLight(0x7cc8ff, 0.72);
@@ -329,16 +354,16 @@ export class LagosRunnerGame {
   }
 
   _initWorld() {
-    // High-detail PBR Asphalt Road (turns glossy & reflective in the rain!)
-    const { map, bumpMap } = createAsphaltTextures();
+    // High-detail City-Specific PBR Road (rebuilt dynamically for wet coastal, Kano dusty Harmattan, Benin red earth, Abuja black boulevard!)
+    const { map, bumpMap } = createAsphaltTextures(this.city);
     this.roadTexture = map;
     this.roadBump = bumpMap;
     this.roadMat = new THREE.MeshStandardMaterial({
       map: this.roadTexture,
       bumpMap: this.roadBump,
-      bumpScale: 0.04,
-      roughness: 0.84,
-      metalness: 0.08,
+      bumpScale: 0.045,
+      roughness: this.city.roadRoughness ?? 0.78,
+      metalness: 0.1,
     });
     const road = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 240), this.roadMat);
     road.rotation.x = -Math.PI / 2;
@@ -376,11 +401,17 @@ export class LagosRunnerGame {
   }
 
   _buildCityEnvironment() {
-    // Clear existing city scenery, gantries & landmark
+    // Clear existing city scenery, gantries, puddles, atmosphere & landmark
     this.scenery.forEach((s) => this.scene.remove(s));
     this.scenery = [];
     this.gantries.forEach((g) => this.scene.remove(g));
     this.gantries = [];
+    this.roadPuddles.forEach((p) => this.scene.remove(p.mesh));
+    this.roadPuddles = [];
+    if (this.cityAtmoPoints) {
+      this.scene.remove(this.cityAtmoPoints);
+      this.cityAtmoPoints = null;
+    }
     this.bystanders = [];
     this.stalls = [];
     if (this.landmarkMesh) {
@@ -388,12 +419,22 @@ export class LagosRunnerGame {
       this.landmarkMesh = null;
     }
 
-    // Apply city sky dome palette & horizon fog
+    // Apply city sky dome palette & horizon fog (denser Harmattan haze in Kano!)
     this.sunnyFog = new THREE.Color(this.city.fogColor);
     this.scene.fog.color.copy(this.sunnyFog);
+    this.scene.fog.density = this.city.id === 'kano' ? 0.0138 : this.city.id === 'enugu' ? 0.0112 : 0.0092;
     const skyU = this.skyDome.userData.uniforms;
     skyU.uTopColor.value.setHex(this.city.skyTop);
     skyU.uHorizonColor.value.setHex(this.city.skyHorizon);
+
+    // Apply city-specific Road PBR surface (Kano dusty earth, Benin red clay, PH slick creek, Abuja black boulevard!)
+    const { map: roadMap, bumpMap: roadBump } = createAsphaltTextures(this.city);
+    this.roadTexture = roadMap;
+    this.roadBump = roadBump;
+    this.roadMat.map = this.roadTexture;
+    this.roadMat.bumpMap = this.roadBump;
+    this.roadMat.roughness = this.city.roadRoughness ?? 0.78;
+    this.roadMat.needsUpdate = true;
 
     // Apply city curb & sidewalk textures
     this.curbTexture = createCurbTexture(this.city.curbColors);
@@ -404,7 +445,57 @@ export class LagosRunnerGame {
     this.sidewalkMat.map = this.sidewalkTexture;
     this.sidewalkMat.needsUpdate = true;
 
-    // Build city buildings, regional food stalls, crowds & NEPA wires
+    // Spawn dynamic reflective Road Water Puddles in coastal/creek cities (Lagos, Port Harcourt, Accra!)
+    if (this.city.surfaceFx === 'water') {
+      const puddleCount = this.city.id === 'portharcourt' ? 10 : 6;
+      for (let i = 0; i < puddleCount; i++) {
+        const mesh = createRoadPuddle(this.city);
+        const lane = Math.floor(Math.random() * 3);
+        const z = -12 - i * (150 / puddleCount) - Math.random() * 8;
+        mesh.position.set(LANE_X[lane] + (Math.random() - 0.5) * 0.5, 0.028, z);
+        this.scene.add(mesh);
+        this.roadPuddles.push({ mesh, x: mesh.position.x, z, splashed: false });
+      }
+    }
+
+    // Spawn City-Specific Dynamic Atmosphere (Kano Harmattan swirling dust, Benin red-clay motes, Enugu hill mist, Kumasi golden pollen!)
+    if (this.city.atmosphere) {
+      const atmo = this.city.atmosphere;
+      const count = atmo.count || 120;
+      const positions = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        positions[i * 3] = (Math.random() - 0.5) * 26;
+        positions[i * 3 + 1] = 0.25 + Math.random() * (atmo.type === 'harmattan' ? 6.5 : 9.5);
+        positions[i * 3 + 2] = -Math.random() * 56 + 10;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      // Soft radial alpha-blended dust/mist sprite (zero hard square pixels!)
+      const pCanvas = document.createElement('canvas');
+      pCanvas.width = 64;
+      pCanvas.height = 64;
+      const pCtx = pCanvas.getContext('2d');
+      const pGrad = pCtx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      pGrad.addColorStop(0, 'rgba(255,255,255,0.95)');
+      pGrad.addColorStop(0.45, 'rgba(255,255,255,0.45)');
+      pGrad.addColorStop(1, 'rgba(255,255,255,0)');
+      pCtx.fillStyle = pGrad;
+      pCtx.fillRect(0, 0, 64, 64);
+      const pTex = new THREE.CanvasTexture(pCanvas);
+
+      const mat = new THREE.PointsMaterial({
+        color: atmo.color,
+        map: pTex,
+        size: atmo.type === 'harmattan' ? 0.85 : 0.48,
+        transparent: true,
+        opacity: atmo.opacity ?? 0.35,
+        depthWrite: false,
+      });
+      this.cityAtmoPoints = new THREE.Points(geo, mat);
+      this.scene.add(this.cityAtmoPoints);
+    }
+
+    // Build city buildings, authentic Bus-Stop shelters, regional food stalls, crowds & high NEPA wires
     for (let i = 0; i < 16; i++) {
       this._spawnSceneryRow(12 - i * 10.5, i);
     }
@@ -465,7 +556,14 @@ export class LagosRunnerGame {
       b.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
       rowGroup.add(b);
 
-      if ((index + (side > 0 ? 1 : 0)) % 2 === 0) {
+      if (index % 4 === 1 && side === (index % 8 === 1 ? 1 : -1) && this.city.busStops?.length) {
+        // Authentic City-Specific Bus Stop Shelter with Real Local Bus Stop Name!
+        const stopName = this.city.busStops[Math.floor(index / 4) % this.city.busStops.length];
+        const busStop = createBusStopSign(stopName, this.city);
+        busStop.position.set(side * 6.85, 0, 0);
+        busStop.rotation.y = side < 0 ? 0 : Math.PI;
+        rowGroup.add(busStop);
+      } else if ((index + (side > 0 ? 1 : 0)) % 2 === 0) {
         const kind = stallKinds[(index * 3 + (side > 0 ? 2 : 0)) % stallKinds.length];
         const stall = createRoadsideStall(kind);
         stall.position.set(side * 7.2, 0, (Math.random() - 0.5) * 2.5);
@@ -538,7 +636,6 @@ export class LagosRunnerGame {
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h);
       this.composer.setSize(w, h);
-      this.bloomPass.setSize(w, h);
     });
   }
 
@@ -684,7 +781,7 @@ export class LagosRunnerGame {
     this.isSliding = false;
     this.slideTimer = 0;
     this.coyoteTimer = 0;
-    const speedScale = Math.pow(Math.max(1, this.currentSpeed / 19.5), 0.75);
+    const speedScale = Math.pow(Math.max(1, this.currentSpeed / 17.5), 0.72);
     this.playerVy = 15.0 * speedScale;
     this.jumpBuffer = 0;
     this.sfx.playJump();
@@ -725,14 +822,14 @@ export class LagosRunnerGame {
     this.runDuration = 0;
     this.naira = 0;
     this.coinCombo = 0;
-    this.baseSpeed = 19.5;
-    this.currentSpeed = 19.5;
+    this.baseSpeed = 16.8;
+    this.currentSpeed = 16.8;
     this.heatLevel = 1;
     this.perksUsed = 0;
-    this.nextMilestoneDist = 280;
+    this.nextMilestoneDist = 260;
     this.zoneIndex = 0;
 
-    this.policeDist = 3.2;
+    this.policeDist = 3.6;
     this.policeX = 0;
     this.policeShoutTimer = 8;
 
@@ -1015,21 +1112,22 @@ export class LagosRunnerGame {
       return;
     }
 
-    // Standard fairly-escalating Nigerian street wave
-    const blockTwoLanes = this.heatLevel >= 2 ? Math.random() < 0.45 + this.heatLevel * 0.09 : Math.random() < 0.3;
+    // Standard fairly-escalating Nigerian/Ghanaian street wave (toned down for smoother, fun playability!)
+    const blockTwoLanes =
+      this.heatLevel >= 2 ? Math.random() < 0.34 + this.heatLevel * 0.07 : Math.random() < 0.22;
     const lanesToBlock = blockTwoLanes ? otherLanes : [otherLanes[0]];
     const pool = ['danfo', 'keke', 'hawker', 'crossing_hawker', 'suya_stand', 'barrier', 'overhead', 'gutter', 'front_police'];
 
     lanesToBlock.forEach((l, idx) => {
       let kind = pool[Math.floor(Math.random() * pool.length)];
-      if (kind === 'front_police' && this.heatLevel === 1 && Math.random() < 0.5) kind = 'barrier';
-      if (kind === 'crossing_hawker' && this.heatLevel === 1 && Math.random() < 0.4) kind = 'hawker';
-      this._spawnObstacle(kind, l, spawnZ - idx * 1.5);
+      if (kind === 'front_police' && this.heatLevel <= 2 && Math.random() < 0.55) kind = 'barrier';
+      if (kind === 'crossing_hawker' && this.heatLevel === 1 && Math.random() < 0.5) kind = 'hawker';
+      this._spawnObstacle(kind, l, spawnZ - idx * 1.6);
     });
 
-    // At higher heat (3+), occasionally put a clean single jumpable/slideable obstacle in safeLane
+    // At higher heat (4+), occasionally put a clean single jumpable/slideable obstacle in safeLane
     // ONLY if the previous wave didn't require a jump (guarantees smooth rhythm, zero impossible chains!)
-    if (this.heatLevel >= 3 && !this.lastWaveNeededJump && Math.random() < 0.32) {
+    if (this.heatLevel >= 4 && !this.lastWaveNeededJump && Math.random() < 0.24) {
       const fairType = Math.random() < 0.5 ? 'barrier' : 'overhead';
       this._spawnObstacle(fairType, safeLane, spawnZ);
       thisWaveNeededJump = true;
@@ -1159,7 +1257,7 @@ export class LagosRunnerGame {
         halfZ = 1.05;
         halfX = 0.62;
         heavy = true;
-        extraSpeed = 16.5;
+        extraSpeed = 11.0;
         break;
       default:
         mesh = createRoadBarrier();
@@ -1503,7 +1601,7 @@ export class LagosRunnerGame {
       return;
     }
 
-    if (obs.heavy || this.policeDist <= 2.35) {
+    if (obs.heavy || this.policeDist <= 2.05) {
       if (this._tryExtraLifeRevive()) return;
 
       let reason = `Caught by the ${this.city.name} Patrol!`;
@@ -1647,14 +1745,14 @@ export class LagosRunnerGame {
   }
 
   _updatePlaying(dt) {
-    // 1. Fair gradual difficulty scaling (fast & exciting, NEVER uncontrollable!)
-    this.baseSpeed = Math.min(38, 19.5 + this.distance * 0.011);
+    // 1. Toned-down, smooth difficulty curve (responsive, readable & super fun to play!)
+    this.baseSpeed = Math.min(32.5, 16.8 + this.distance * 0.0068);
     let perkSpeedBonus = 0;
-    if (this.activePerk === 'private_jet') perkSpeedBonus = 15.0;
-    else if (this.activePerk === 'gle') perkSpeedBonus = 11.5;
-    else if (this.activePerk === 'okada') perkSpeedBonus = 9.5;
-    else if (this.activePerk === 'uber') perkSpeedBonus = 7.5;
-    else if (this.activePerk === 'suya') perkSpeedBonus = 6.5;
+    if (this.activePerk === 'private_jet') perkSpeedBonus = 13.5;
+    else if (this.activePerk === 'gle') perkSpeedBonus = 10.0;
+    else if (this.activePerk === 'okada') perkSpeedBonus = 8.0;
+    else if (this.activePerk === 'uber') perkSpeedBonus = 6.5;
+    else if (this.activePerk === 'suya') perkSpeedBonus = 5.5;
 
     this.currentSpeed = this.baseSpeed + perkSpeedBonus;
     this.runDuration += dt;
@@ -1667,7 +1765,7 @@ export class LagosRunnerGame {
       this.sfx.playMilestone();
     }
 
-    const newHeat = Math.min(5, 1 + Math.floor(this.distance / 240));
+    const newHeat = Math.min(5, 1 + Math.floor(this.distance / 360));
     if (newHeat !== this.heatLevel) {
       this.heatLevel = newHeat;
       this.ui.setHeat(this.heatLevel);
@@ -1722,10 +1820,10 @@ export class LagosRunnerGame {
       o.z += (this.currentSpeed + o.extraSpeed) * dt;
       o.mesh.position.z = o.z;
 
-      // SMART HAWKER INTERCEPTION: Crossing hawkers step actively into the player's lane on approach
-      if (o.crossDir !== 0 && o.z > -40 && o.z < -4.5) {
+      // SMART HAWKER INTERCEPTION: Crossing hawkers step actively into your lane (toned down for fair dodging!)
+      if (o.crossDir !== 0 && o.z > -38 && o.z < -4.8) {
         const diffX = this.playerX - o.mesh.position.x;
-        const step = Math.sign(diffX) * Math.min(Math.abs(diffX), 3.6 * dt);
+        const step = Math.sign(diffX) * Math.min(Math.abs(diffX), 2.4 * dt);
         o.mesh.position.x = THREE.MathUtils.clamp(o.mesh.position.x + step, -3.1, 3.1);
       }
 
@@ -1745,12 +1843,12 @@ export class LagosRunnerGame {
       }
     }
 
-    // 2. Player lateral movement, Private Jet sky altitude, Ramp climbing, Bus-Roof running & Jump!
+    // 2. Player lateral movement (exponential frame-rate-independent fluid damping!), Jet flight, Ramps & Bus Roofs!
     const targetX = LANE_X[this.lane];
     const isFlying = this.activePerk === 'private_jet';
-    const laneSnap = this.activePerk === 'okada' || isFlying ? 18 : 13.5;
+    const laneSnap = this.activePerk === 'okada' || isFlying ? 18 : 14.5;
     const prevX = this.playerX;
-    this.playerX = THREE.MathUtils.lerp(this.playerX, targetX, Math.min(1, dt * laneSnap));
+    this.playerX = THREE.MathUtils.lerp(this.playerX, targetX, 1 - Math.exp(-laneSnap * dt));
     const lateralVel = (this.playerX - prevX) / Math.max(dt, 0.001);
 
     if (this.jumpBuffer > 0) this.jumpBuffer -= dt;
@@ -1799,7 +1897,7 @@ export class LagosRunnerGame {
       }
 
       if (this.playerY > supportY + 0.06 || !this.isGrounded) {
-        const speedScale = Math.pow(Math.max(1, this.currentSpeed / 19.5), 0.75);
+        const speedScale = Math.pow(Math.max(1, this.currentSpeed / 17.5), 0.72);
         this.playerVy -= 38 * speedScale * speedScale * dt;
         this.playerY += this.playerVy * dt;
         if (this.coyoteTimer > 0) this.coyoteTimer -= dt;
@@ -1844,12 +1942,16 @@ export class LagosRunnerGame {
       isRaining: this.isRaining,
     });
 
-    // Running dust / vehicle exhaust puffs
+    // Running dust / Kano Harmattan earth plumes / vehicle exhaust puffs!
     this.dustTimer -= dt;
     if (this.dustTimer <= 0 && this.isGrounded) {
-      this.dustTimer = this.activePerk ? 0.07 : 0.16;
+      this.dustTimer = this.activePerk ? 0.07 : this.city.surfaceFx === 'dust' ? 0.11 : 0.16;
       const puffColor =
-        this.activePerk === 'suya' ? 0xff7b24 : this.activePerk ? 0xdddddd : 0xd8c3a5;
+        this.activePerk === 'suya'
+          ? 0xff7b24
+          : this.activePerk
+          ? 0xdddddd
+          : this.city.dustColor ?? 0xd8c3a5;
       this._spawnDustPuff(
         new THREE.Vector3(this.playerX, this.playerY + 0.15, this.activePerk ? 1.8 : 0.3),
         puffColor
@@ -1878,14 +1980,14 @@ export class LagosRunnerGame {
       }
     }
 
-    // 3. Chasing Police logic + Periodic "Catch 'am!" shout + Red/Blue Siren Strobe Light!
+    // 3. Chasing Police logic (fair, balanced pursuit pace!)
     if (!this.activePerk) {
-      const targetPoliceDist = Math.max(2.1, 3.4 - this.heatLevel * 0.24);
-      const creepRate = this.policeDist < 2.3 ? 0.14 : 0.45 + this.heatLevel * 0.1;
+      const targetPoliceDist = Math.max(2.35, 3.65 - this.heatLevel * 0.22);
+      const creepRate = this.policeDist < 2.4 ? 0.12 : 0.34 + this.heatLevel * 0.08;
       if (this.policeDist > targetPoliceDist) {
         this.policeDist = Math.max(targetPoliceDist, this.policeDist - creepRate * dt);
       } else {
-        this.policeDist = Math.min(targetPoliceDist, this.policeDist + 0.16 * dt);
+        this.policeDist = Math.min(targetPoliceDist, this.policeDist + 0.2 * dt);
       }
     }
     this.policeX = THREE.MathUtils.lerp(this.policeX, this.playerX, Math.min(1, dt * 6.5));
@@ -1908,7 +2010,7 @@ export class LagosRunnerGame {
     this.police.root.position.set(this.policeX, this.policeY, this.policeDist);
     this._animatePolice(dt, this.currentSpeed * 0.48);
 
-    const isDanger = this.policeDist <= 2.35 && !this.activePerk;
+    const isDanger = this.policeDist <= 2.1 && !this.activePerk;
     if (!this.activePerk) {
       this.ui.setVignette(isDanger ? 'danger' : '');
     }
@@ -2011,8 +2113,45 @@ export class LagosRunnerGame {
     const targetFog = this.isBlackout ? this.nightFog : this.isRaining ? this.rainFog : this.sunnyFog;
     this.scene.fog.color.lerp(targetFog, dt * 2.0);
 
-    // Asphalt turns slick & glossy reflective during Lagos Rain!
-    const targetRoughness = this.isRaining ? 0.18 : 0.84;
+    // Scroll dynamic Road Water Puddles & trigger sparkling water splashes underfoot!
+    for (const pud of this.roadPuddles) {
+      pud.z += dz;
+      if (pud.z > 16) {
+        pud.z -= 160;
+        const lane = Math.floor(Math.random() * 3);
+        pud.x = LANE_X[lane] + (Math.random() - 0.5) * 0.45;
+        pud.mesh.position.x = pud.x;
+        pud.splashed = false;
+      }
+      pud.mesh.position.z = pud.z;
+      if (!pud.splashed && this.playerY < 0.25 && Math.abs(pud.z) < 1.3 && Math.abs(pud.x - this.playerX) < 1.35) {
+        pud.splashed = true;
+        for (let k = 0; k < 5; k++) {
+          this._spawnDustPuff(
+            new THREE.Vector3(this.playerX + (Math.random() - 0.5) * 0.5, 0.22, 0.1),
+            0x7dd3fc
+          );
+        }
+      }
+    }
+
+    // Animate City-Specific Atmosphere (Kano Harmattan blowing dust, Benin red-clay haze, Enugu hill mist!)
+    if (this.cityAtmoPoints && this.city.atmosphere) {
+      const atmo = this.city.atmosphere;
+      const pos = this.cityAtmoPoints.geometry.attributes.position.array;
+      const vx = atmo.speedX || 1.8;
+      for (let i = 0; i < pos.length; i += 3) {
+        pos[i] += vx * dt;
+        pos[i + 2] += dz * 0.52;
+        if (pos[i] > 13) pos[i] = -13;
+        if (pos[i + 2] > 12) pos[i + 2] = -46;
+      }
+      this.cityAtmoPoints.geometry.attributes.position.needsUpdate = true;
+    }
+
+    // Asphalt turns extra glossy reflective during Rain, otherwise respects each city's natural surface roughness!
+    const baseRoadRough = this.city.roadRoughness ?? 0.78;
+    const targetRoughness = this.isRaining ? 0.16 : baseRoadRough;
     this.roadMat.roughness = THREE.MathUtils.lerp(this.roadMat.roughness, targetRoughness, dt * 1.6);
 
     // Sun & Neon Building Emissive during NEPA Blackout / Lightning!
@@ -2099,21 +2238,21 @@ export class LagosRunnerGame {
       }
     }
 
-    // 7. Distance-based wave spawning: strict minimum Z gap guarantees every single wave is 100% fair & playable!
+    // 7. Distance-based wave spawning: generous breathing room for smooth, fun & fair playability!
     this.distSinceLastWave += dz;
-    const minWaveGap = Math.max(15.5, 23.0 - this.heatLevel * 1.45);
+    const minWaveGap = Math.max(19.5, 27.5 - this.heatLevel * 1.4);
     if (this.distSinceLastWave >= minWaveGap) {
       this.distSinceLastWave = 0;
       this._spawnWave();
     }
 
     // 8. Check obstacle collisions, near-misses & cleanup (positions already advanced at Step 1.5!)
-    const playerHalfX = this.activePerk === 'gle' ? 0.95 : 0.45;
+    const playerHalfX = this.activePerk === 'gle' ? 0.92 : 0.38;
     for (let i = this.obstacles.length - 1; i >= 0; i--) {
       const o = this.obstacles[i];
 
       // Collision check (skip ramps & skip buses when safely on/stepping onto their roof or flying in Private Jet!)
-      if (!o.hit && o.kind !== 'ramp' && !isFlying && Math.abs(o.z) < o.halfZ + 0.42) {
+      if (!o.hit && o.kind !== 'ramp' && !isFlying && Math.abs(o.z) < o.halfZ + 0.34) {
         const dx = Math.abs(o.mesh.position.x - this.playerX);
         if (dx < o.halfX + playerHalfX) {
           const clearedByJump = o.jumpable && this.playerY > 1.05;
@@ -2177,12 +2316,12 @@ export class LagosRunnerGame {
       }
     }
 
-    // 10. Dynamic Camera Follow (adapts smoothly to bus-roof height, Private Jet sky flight & T-Junction turn!)
-    const targetFov = isFlying ? 71 : this.activePerk ? 66 : 58 + (this.currentSpeed - 19.5) * 0.24;
-    this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, dt * 5);
+    // 10. Dynamic Fluid Camera Follow (exponential spring damping for silky 60/120Hz fluidity!)
+    const targetFov = isFlying ? 71 : this.activePerk ? 66 : 58 + Math.max(0, this.currentSpeed - 16.8) * 0.24;
+    this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 1 - Math.exp(-5 * dt));
     this.camera.updateProjectionMatrix();
 
-    this.turnCamYaw = THREE.MathUtils.lerp(this.turnCamYaw, 0, Math.min(1, dt * 4.5));
+    this.turnCamYaw = THREE.MathUtils.lerp(this.turnCamYaw, 0, 1 - Math.exp(-5 * dt));
 
     let camX = this.playerX * 0.45 + Math.sin(this.turnCamYaw) * 6.5;
     let camY = isFlying ? 10.6 : 5.4 + this.playerY * 0.85;
@@ -2194,7 +2333,7 @@ export class LagosRunnerGame {
       camY += (Math.random() - 0.5) * this.shakeIntensity;
     }
 
-    this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, dt * 9));
+    this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 1 - Math.exp(-10 * dt));
     this.camera.lookAt(
       this.playerX * 0.35 - Math.sin(this.turnCamYaw) * 5.0,
       isFlying ? 6.2 : 1.35 + this.playerY * 0.72,
@@ -2274,6 +2413,15 @@ export class LagosRunnerGame {
     if (this.state === 'IDLE') {
       const t = this.elapsed * 2;
       this.skyDome.userData.uniforms.uTime.value = this.elapsed;
+      if (this.cityAtmoPoints && this.city.atmosphere) {
+        const pos = this.cityAtmoPoints.geometry.attributes.position.array;
+        const vx = (this.city.atmosphere.speedX || 1.6) * 0.6;
+        for (let i = 0; i < pos.length; i += 3) {
+          pos[i] += vx * dt;
+          if (pos[i] > 13) pos[i] = -13;
+        }
+        this.cityAtmoPoints.geometry.attributes.position.needsUpdate = true;
+      }
       if (this.previewVehicleMode) {
         this.vehicleMeshes.gle.rotation.y += dt * 0.55;
         this.camera.position.lerp(new THREE.Vector3(2.8, 2.25, 4.7), dt * 4);
