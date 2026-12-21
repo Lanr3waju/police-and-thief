@@ -148,6 +148,9 @@ export class LagosRunnerGame {
     this.suspectSlideTimer = 0;
     this.suspectStumbleTimer = 0;
     this.suspectStumbleCount = 0;
+    this.suspectOnRamp = false;
+    this.suspectRampGraceTimer = 0;
+    this.suspectGrounded = true;
     this.suspectDustTimer = 0;
     this.suspectCharPerks = this.store?.getEquippedSpecs()?.thiefChar?.perks || {};
     this.copStumbleTimer = 0;
@@ -985,6 +988,9 @@ export class LagosRunnerGame {
     this.suspectSlideTimer = 0;
     this.suspectStumbleTimer = 0;
     this.suspectStumbleCount = 0;
+    this.suspectOnRamp = false;
+    this.suspectRampGraceTimer = 0;
+    this.suspectGrounded = true;
     this.suspectDustTimer = 0;
     this.suspectCharPerks = this.store?.getEquippedSpecs()?.thiefChar?.perks || {};
     this.copStumbleTimer = 0;
@@ -1522,7 +1528,16 @@ export class LagosRunnerGame {
     const mesh = createTJunctionBlockade(turnSide, this.city);
     mesh.position.set(0, 0, -138);
     this.scene.add(mesh);
-    this.activeJunction = { mesh, turnSide, z: -138, turned: false };
+    this.activeJunction = {
+      mesh,
+      turnSide,
+      z: -138,
+      turned: false,
+      suspectDecided: false,
+      suspectWillTurn: false,
+      suspectTurnedCorner: false,
+      suspectTurnProgress: 0,
+    };
     this.sfx.playPoliceWhistle(0.45);
   }
 
@@ -1534,7 +1549,11 @@ export class LagosRunnerGame {
     // Cinematic 90-degree turn swing into another district of the same city!
     this.turnCamYaw = -j.turnSide * 0.55;
     this.naira += 150;
-    this.policeDist = Math.min(12, this.policeDist + 2.8);
+    if (this.role === 'police') {
+      this.suspectDist = Math.max(3.5, this.suspectDist - 1.5);
+    } else {
+      this.policeDist = Math.min(12, this.policeDist + 2.8);
+    }
     this.sfx.playMilestone();
     this.sfx.playSwipe();
     this._spawnDustPuff(new THREE.Vector3(this.playerX, 0.3, 0), 0xffd13b);
@@ -1553,7 +1572,15 @@ export class LagosRunnerGame {
       }
     });
     this.lane = 1;
-    if (this.role === 'police') this.suspectLane = 1;
+    if (this.role === 'police') {
+      this.suspectLane = 1;
+      this.suspectX = 0;
+      if (this.suspectGroup) {
+        this.suspectGroup.visible = true;
+        this.suspectGroup.position.set(0, this.suspectY, -this.suspectDist);
+        this.suspectGroup.rotation.set(0, 0, 0);
+      }
+    }
   }
 
   _spawnShortcutGate() {
@@ -1974,6 +2001,9 @@ export class LagosRunnerGame {
     this.suspectSlideTimer = 0;
     this.suspectStumbleTimer = 0;
     this.suspectStumbleCount = 0;
+    this.suspectOnRamp = false;
+    this.suspectRampGraceTimer = 0;
+    this.suspectGrounded = true;
     if (this.suspectGroup) {
       this.suspectGroup.add(this.thief.root);
       this.suspectGroup.position.set(0, 0, -this.suspectDist);
@@ -2011,16 +2041,83 @@ export class LagosRunnerGame {
       this.suspectSlideTimer -= dt;
       if (this.suspectSlideTimer <= 0) this.suspectSliding = false;
     }
+    if (this.suspectRampGraceTimer > 0) this.suspectRampGraceTimer -= dt;
+    this.suspectOnRamp = false;
+
+    // 0. Police T-Junction Barricade Interaction: Thief MUST turn down the side street OR get stopped/arrested by the roadblock!
+    let suspectTurnOffsetX = 0;
+    let suspectTurnYaw = 0;
+    if (this.activeJunction && !this.activeJunction.turned) {
+      const j = this.activeJunction;
+      if (j.suspectTurnedCorner) {
+        // Thief already cornered down the side street — wait around the corner for the Policeman to turn!
+        if (this.suspectGroup) this.suspectGroup.visible = false;
+        return;
+      }
+      if (!suspectFlying) {
+        const jDist = zPos - j.z; // positive while barricade is ahead of Thief
+        if (jDist <= 22 && !j.suspectDecided) {
+          j.suspectDecided = true;
+          // Higher panic/capture chance when Cop is hot on his tail or Thief just stumbled!
+          const failChance = this.suspectDist < 5.5 || this.suspectStumbleTimer > 0 ? 0.46 : 0.32;
+          j.suspectWillTurn = Math.random() > failChance;
+        }
+        if (j.suspectDecided) {
+          if (j.suspectWillTurn) {
+            if (jDist <= 18) {
+              this.suspectLane = j.turnSide < 0 ? 0 : 2;
+              this.suspectDecisionCd = 0.2;
+            }
+            if (jDist <= 4.2) {
+              // Visibly swerve & turn around the corner onto the side avenue (never ghosting through the barricade!)
+              j.suspectTurnProgress += dt * 4.2;
+              suspectTurnOffsetX = j.turnSide * j.suspectTurnProgress * 4.6;
+              suspectTurnYaw = j.turnSide * Math.min(Math.PI * 0.48, j.suspectTurnProgress * 1.6);
+              if (jDist <= 0.4) {
+                j.suspectTurnedCorner = true;
+                if (this.suspectGroup) {
+                  this.suspectGroup.visible = false;
+                  this.suspectGroup.rotation.y = 0;
+                }
+                return;
+              }
+            }
+          } else if (jDist <= 1.2) {
+            // Thief FAILED to turn -> STOPPED & ARRESTED by the Police Barricade!
+            this._spawnCrashScatter(new THREE.Vector3(this.suspectX, 1.3, j.z), 0x38bdf8, 28);
+            this._spawnCrashScatter(new THREE.Vector3(this.suspectX, 1.5, j.z), 0xff3b3b, 18);
+            this.scene.remove(j.mesh);
+            this.activeJunction = null;
+            this._onSuspectArrested(true);
+            return;
+          }
+        }
+      }
+    }
 
     this.suspectDecisionCd -= dt;
 
-    // 1. Scan obstacles ahead on suspect's lane (skip when flying in Private Jet or ramming in GLE!)
+    // 1. Scan obstacles ahead on suspect's lane (skip when flying, in GLE, or safely climbing/running on Ramp + Bus Roofs!)
     let dangerInLane = null;
     if (!suspectFlying && !suspectInGLE) {
       for (const o of this.obstacles) {
         if (o.hit || o.kind === 'ramp') continue;
         const distAhead = zPos - o.z;
         if (distAhead > -0.8 && distAhead < 16.5 && Math.abs(o.mesh.position.x - this.suspectX) < o.halfX + 0.62) {
+          // Do NOT panic-swerve away from a Bus when approaching its Ramp or already running on top of Bus roofs!
+          if (o.roofTop) {
+            if (this.suspectY >= o.height - 1.15 || this.suspectRampGraceTimer > 0) continue;
+            const hasRampInFront = this.obstacles.some(
+              (r) =>
+                !r.hit &&
+                r.kind === 'ramp' &&
+                r.lane === o.lane &&
+                r.z > o.z &&
+                r.z < o.z + 14 &&
+                zPos - r.z > -r.halfZ - 0.6
+            );
+            if (hasRampInFront) continue;
+          }
           if (!dangerInLane || distAhead < dangerInLane.distAhead) {
             dangerInLane = { o, distAhead };
           }
@@ -2038,7 +2135,8 @@ export class LagosRunnerGame {
           this.suspectSlideTimer = 0.62;
           this.suspectDecisionCd = 0.3;
         } else if (obs.jumpable && !suspectInVehicle && this.suspectY <= 0.15 && dangerInLane.distAhead < 7.2) {
-          this.suspectVy = 14.8 * (1 + (this.suspectCharPerks?.jump || 0));
+          const speedScale = Math.pow(Math.max(1, this.currentSpeed / 17.5), 0.72);
+          this.suspectVy = 15.0 * speedScale * Math.sqrt(1 + (this.suspectCharPerks?.jump || 0));
           this.suspectDecisionCd = 0.28;
         } else {
           const options = [0, 1, 2].filter((l) => l !== this.suspectLane);
@@ -2101,7 +2199,7 @@ export class LagosRunnerGame {
     this.suspectX = THREE.MathUtils.lerp(this.suspectX, LANE_X[this.suspectLane], 1 - Math.exp(-suspectAgility * dt));
     const suspectLatVel = (this.suspectX - prevSuspectX) / Math.max(dt, 0.001);
 
-    // 3. Vertical elevation: Private Jet Sky Flight OR Ramp / Danfo Roof Parkour!
+    // 3. Vertical elevation: Private Jet Sky Flight OR Full Ramp + Bus-to-Bus Roof Parkour (matching player physics!)
     if (suspectFlying) {
       this.suspectY = THREE.MathUtils.lerp(this.suspectY, 6.8 + Math.sin(this.elapsed * 4 + 1) * 0.22, dt * 4.5);
       this.suspectVy = 0;
@@ -2110,25 +2208,62 @@ export class LagosRunnerGame {
       let sSupportY = 0;
       for (const o of this.obstacles) {
         if (o.hit || !o.roofTop) continue;
-        if (Math.abs(o.mesh.position.x - this.suspectX) > o.halfX + 0.5) continue;
+        if (Math.abs(o.mesh.position.x - this.suspectX) > o.halfX + 0.55) continue;
         const relZ = o.z - zPos;
-        if (o.kind === 'ramp' && Math.abs(relZ) <= o.halfZ + 0.5) {
+        if (o.kind === 'ramp' && Math.abs(relZ) <= o.halfZ + 0.55) {
           const prog = THREE.MathUtils.clamp((relZ + o.halfZ) / (o.halfZ * 1.85), 0, 1);
-          sSupportY = Math.max(sSupportY, prog * o.height);
-        } else if (o.kind !== 'ramp' && Math.abs(relZ) <= o.halfZ + 0.55 && this.suspectY >= o.height - 0.9) {
-          sSupportY = Math.max(sSupportY, o.height);
+          const rampY = prog * o.height;
+          if (this.suspectVy <= 4.5 && this.suspectY <= rampY + 0.95) {
+            sSupportY = Math.max(sSupportY, rampY);
+            this.suspectOnRamp = true;
+            if (prog >= 0.35) this.suspectRampGraceTimer = 0.34;
+          }
+        } else if (o.kind !== 'ramp' && relZ >= -o.halfZ - 0.45 && relZ <= o.halfZ + 0.6) {
+          if (
+            this.suspectVy <= 5.0 &&
+            (this.suspectY >= o.height - 1.15 ||
+              (this.suspectOnRamp && this.suspectY >= o.height * 0.4) ||
+              this.suspectRampGraceTimer > 0)
+          ) {
+            sSupportY = Math.max(sSupportY, o.height);
+          }
+        }
+      }
+
+      // Roof-to-Roof Bus Jump: when stepping off the back of a Danfo roof (while grounded!) with another bus ahead, vault ONCE across the gap!
+      if (this.suspectGrounded && this.suspectY >= 1.35 && sSupportY < this.suspectY - 0.35 && this.suspectVy <= 0) {
+        let nextRoofBus = null;
+        let bestAhead = 18;
+        for (const o of this.obstacles) {
+          if (o.hit || !o.roofTop || o.kind === 'ramp') continue;
+          const dAhead = zPos - (o.z + o.halfZ);
+          if (dAhead > 0.3 && dAhead < bestAhead) {
+            bestAhead = dAhead;
+            nextRoofBus = o;
+          }
+        }
+        if (nextRoofBus) {
+          const speedScale = Math.pow(Math.max(1, this.currentSpeed / 17.5), 0.72);
+          this.suspectVy = 15.0 * speedScale;
+          this.suspectGrounded = false;
+          this.suspectLane = nextRoofBus.lane;
+          this.suspectRampGraceTimer = 0.3;
         }
       }
 
       if (this.suspectY > sSupportY + 0.05 || this.suspectVy > 0) {
-        this.suspectVy -= 38 * dt;
+        this.suspectGrounded = false;
+        const speedScale = Math.pow(Math.max(1, this.currentSpeed / 17.5), 0.72);
+        this.suspectVy -= 38 * speedScale * speedScale * dt;
         this.suspectY += this.suspectVy * dt;
         if (this.suspectY <= sSupportY) {
           this.suspectY = sSupportY;
           this.suspectVy = 0;
+          this.suspectGrounded = true;
         }
       } else {
         this.suspectY = sSupportY;
+        this.suspectGrounded = true;
       }
     }
 
@@ -2172,7 +2307,11 @@ export class LagosRunnerGame {
           if (dx < o.halfX + suspectHalfX) {
             const clearedJump = o.jumpable && this.suspectY > 1.0;
             const clearedSlide = o.slideable && this.suspectSliding;
-            const onRoof = o.roofTop && this.suspectY >= o.height - 0.9;
+            const onRoof =
+              o.roofTop &&
+              (this.suspectY >= o.height - 1.15 ||
+                (this.suspectOnRamp && this.suspectY >= o.height * 0.4) ||
+                this.suspectRampGraceTimer > 0);
             if (!clearedJump && !clearedSlide && !onRoof) {
               o.hit = true;
               o.mesh.visible = false;
@@ -2232,7 +2371,8 @@ export class LagosRunnerGame {
     // 7. Visuals, Vehicle Wheel Spin, Pepper Sparks & Stumble Wobble on suspectGroup!
     if (this.suspectGroup) {
       this.suspectGroup.visible = true;
-      this.suspectGroup.position.set(this.suspectX, this.suspectY, -this.suspectDist);
+      this.suspectGroup.position.set(this.suspectX + suspectTurnOffsetX, this.suspectY, -this.suspectDist);
+      this.suspectGroup.rotation.y = suspectTurnYaw;
       const wobble = this.suspectStumbleTimer > 0 ? Math.sin(this.elapsed * 28) * 0.16 : 0;
       const lean = THREE.MathUtils.clamp(suspectLatVel * (suspectFlying ? -0.05 : -0.025), -0.4, 0.4);
       this.suspectGroup.rotation.z = lean + wobble;
@@ -2923,11 +3063,24 @@ export class LagosRunnerGame {
       if (!this.activeJunction.turned && this.activeJunction.z >= 1.2) {
         if (isFlying || this.invincibleTimer > 0) {
           this.activeJunction.turned = true;
+          if (this.role === 'police' && this.suspectGroup) {
+            this.suspectGroup.visible = true;
+            this.suspectGroup.rotation.set(0, 0, 0);
+          }
         } else if (this._tryExtraLifeRevive()) {
           this.scene.remove(this.activeJunction.mesh);
           this.activeJunction = null;
+          if (this.role === 'police' && this.suspectGroup) {
+            this.suspectGroup.visible = true;
+            this.suspectGroup.rotation.set(0, 0, 0);
+          }
         } else {
-          this._gameOver('Cornered at the Police T-Junction Blockade! Swipe to turn!');
+          const dirWord = this.activeJunction.turnSide < 0 ? 'LEFT' : 'RIGHT';
+          const msg =
+            this.role === 'police'
+              ? `Missed the ${dirWord} turn at the Police Barricade — suspect escaped down the side street!`
+              : 'Cornered at the Police T-Junction Blockade! Swipe to turn!';
+          this._gameOver(msg);
           return;
         }
       }
@@ -2935,6 +3088,10 @@ export class LagosRunnerGame {
       if (this.activeJunction && this.activeJunction.z > 22) {
         this.scene.remove(this.activeJunction.mesh);
         this.activeJunction = null;
+        if (this.role === 'police' && this.suspectGroup) {
+          this.suspectGroup.visible = true;
+          this.suspectGroup.rotation.set(0, 0, 0);
+        }
       }
     }
 
