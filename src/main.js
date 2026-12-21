@@ -231,7 +231,7 @@ const ui = {
     const hudCity = el('hud-city-label');
     if (hudCity) hudCity.textContent = city.shortLabel;
     const chip = el('city-header-chip');
-    if (chip) chip.textContent = `🇳🇬 ${city.name.toUpperCase()} • ${city.stateTag}`;
+    if (chip) chip.textContent = `${city.flag || '🇳🇬'} ${city.name.toUpperCase()} • ${city.stateTag}`;
     const desc = el('city-active-desc');
     if (desc) desc.textContent = `${city.cardSubtitle} • ${city.languageTag}`;
   },
@@ -568,10 +568,17 @@ function renderCitySelector() {
   grid.innerHTML = CITY_ORDER.map((id) => {
     const c = getCityConfig(id);
     const active = id === selectedCityId ? 'active' : '';
-    const shortName = id === 'portharcourt' ? 'PH City' : id === 'oyo' ? 'Oyo' : id === 'benin' ? 'Benin' : c.name.split(' ')[0];
+    const shortName =
+      id === 'portharcourt'
+        ? 'PH City'
+        : id === 'oyo'
+        ? 'Oyo'
+        : id === 'benin'
+        ? 'Benin'
+        : c.name.split(' ')[0];
     return `
       <button type="button" class="city-card ${active}" data-city="${id}" aria-pressed="${id === selectedCityId}">
-        <span class="city-card-emoji">${c.emoji}</span>
+        <span class="city-card-emoji">${c.flag || '🇳🇬'}${c.emoji}</span>
         <span class="city-card-name">${shortName}</span>
       </button>
     `;

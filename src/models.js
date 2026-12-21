@@ -1834,6 +1834,11 @@ export function createRoadsideStall(kind) {
     peppersoup: 0x991b1b,
     banga: 0xc2410c,
     roasted_yam: 0xb45309,
+    kelewele: 0xdc2626,
+    waakye: 0xca8a04,
+    fufu: 0x15803d,
+    okpa: 0xea580c,
+    abacha: 0x059669,
   };
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.75, 8), MATS.chrome);
   pole.position.set(0, 1.4, -0.2);
@@ -1968,6 +1973,64 @@ export function createRoadsideStall(kind) {
       p.position.set(i * 0.28, 1.18, 0);
       g.add(p);
     }
+  } else if (kind === 'kelewele') {
+    signTitle = 'OSU KELEWELE 🔥';
+    voiceKey = 'buy_bole';
+    const pan = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.55, 0.16, 16), MATS.black);
+    pan.position.y = 1.06;
+    g.add(pan);
+    for (let i = 0; i < 9; i++) {
+      const cube = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.16), MATS.plantain);
+      cube.position.set(((i % 3) - 1) * 0.24, 1.18, (Math.floor(i / 3) - 1) * 0.22);
+      g.add(cube);
+    }
+  } else if (kind === 'waakye') {
+    signTitle = 'HOT WAAKYE 🇬🇭';
+    voiceKey = 'buy_garri';
+    [-0.5, 0.5].forEach((x, idx) => {
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.34, 0.42, 14), MATS.silver);
+      pot.position.set(x, 1.18, 0);
+      g.add(pot);
+      const top = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.36, 0.36, 0.08, 14),
+        idx === 0 ? MATS.suyaMeat : MATS.garriYellow
+      );
+      top.position.set(x, 1.38, 0);
+      g.add(top);
+    });
+  } else if (kind === 'fufu') {
+    signTitle = 'FUFU & LIGHT SOUP';
+    voiceKey = 'oyo_amala';
+    [-0.48, 0.48].forEach((x, idx) => {
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.3, 0.36, 14), MATS.wood);
+      bowl.position.set(x, 1.16, 0);
+      g.add(bowl);
+      const top = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 12, 10),
+        idx === 0 ? MATS.garriWhite : MATS.suyaSpice
+      );
+      top.scale.set(1, 0.55, 1);
+      top.position.set(x, 1.35, 0);
+      g.add(top);
+    });
+  } else if (kind === 'okpa') {
+    signTitle = 'HOT ENUGU OKPA';
+    voiceKey = 'buy_suya';
+    for (let i = -2; i <= 2; i++) {
+      const wrap = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.24, 6, 8), MATS.plantain);
+      wrap.rotation.z = Math.PI / 2;
+      wrap.position.set(i * 0.34, 1.12, 0);
+      g.add(wrap);
+    }
+  } else if (kind === 'abacha') {
+    signTitle = 'ABACHA • 042';
+    voiceKey = 'buy_water_gala';
+    const tray = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.58, 0.14, 16), MATS.silver);
+    tray.position.y = 1.08;
+    g.add(tray);
+    const salad = new THREE.Mesh(new THREE.ConeGeometry(0.58, 0.32, 14), MATS.garriYellow);
+    salad.position.y = 1.28;
+    g.add(salad);
   } else if (kind === 'puffpuff') {
     signTitle = 'HOT PUFF-PUFF';
     voiceKey = 'buy_puffpuff';
@@ -2115,6 +2178,69 @@ export function createCityLandmark(landmarkId) {
     const crown = new THREE.Mesh(new THREE.ConeGeometry(5.6, 9, 14), MATS.gold);
     crown.position.set(22, 30, -86);
     g.add(crown);
+  } else if (landmarkId === 'black_star_gate') {
+    // ACCRA, GHANA: Monumental Black Star Independence Arch!
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xf1ece1, roughness: 0.72 });
+    [-10, 10].forEach((x) => {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(6, 22, 6), stoneMat);
+      col.position.set(24 + x, 11, -92);
+      g.add(col);
+    });
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(28, 6.5, 7), stoneMat);
+    lintel.position.set(24, 24, -92);
+    g.add(lintel);
+    // Iconic Giant Black Star on top!
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(4.2, 0), MATS.black);
+    star.scale.set(1.15, 1.15, 0.35);
+    star.position.set(24, 31.5, -92);
+    g.add(star);
+    const signTex = makeSignTexture('BLACK STAR • ACCRA', '#b91c1c', '#facc15', 'FREEDOM & JUSTICE');
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(20, 4.2), new THREE.MeshBasicMaterial({ map: signTex }));
+    sign.position.set(24, 24, -88.3);
+    g.add(sign);
+  } else if (landmarkId === 'golden_stool') {
+    // KUMASI, GHANA: Monumental Royal Ashanti Golden Stool!
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(7, 9, 14, 16), new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.75 }));
+    ped.position.set(24, 7, -90);
+    g.add(ped);
+    const kenteBand = new THREE.Mesh(new THREE.CylinderGeometry(7.6, 8.2, 3.5, 16), MATS.gold);
+    kenteBand.position.set(24, 11, -90);
+    g.add(kenteBand);
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4.2, 10, 14), MATS.gold);
+    pillar.position.set(24, 19, -90);
+    g.add(pillar);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(15, 2.8, 7), MATS.gold);
+    seat.position.set(24, 25, -90);
+    g.add(seat);
+  } else if (landmarkId === 'kano_gate') {
+    // KANO, NIGERIA: Ancient Hausa Ochre City Wall & Kofar Nassarawa Archway!
+    const adobeMat = new THREE.MeshStandardMaterial({ color: 0xc28a53, roughness: 0.92 });
+    [-11, 11].forEach((x) => {
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 5.2, 24, 12), adobeMat);
+      tower.position.set(24 + x, 12, -92);
+      g.add(tower);
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(3.6, 6, 10), adobeMat);
+      spire.position.set(24 + x, 27, -92);
+      g.add(spire);
+    });
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(24, 7, 6), adobeMat);
+    bridge.position.set(24, 18, -92);
+    g.add(bridge);
+    const signTex = makeSignTexture('KOFAR NASSARAWA', '#15803d', '#fef08a', 'ANCIENT KANO');
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(18, 4), new THREE.MeshBasicMaterial({ map: signTex }));
+    sign.position.set(24, 18, -88.8);
+    g.add(sign);
+  } else if (landmarkId === 'milliken_hill') {
+    // ENUGU, NIGERIA: Rolling Emerald Milliken Hills & Coal City Arch!
+    const hillMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.88 });
+    const h1 = new THREE.Mesh(new THREE.DodecahedronGeometry(26, 2), hillMat);
+    h1.scale.set(1.6, 0.9, 0.9);
+    h1.position.set(24, 10, -104);
+    g.add(h1);
+    const h2 = new THREE.Mesh(new THREE.DodecahedronGeometry(20, 2), hillMat);
+    h2.scale.set(1.4, 0.8, 0.8);
+    h2.position.set(-18, 8, -110);
+    g.add(h2);
   } else {
     // LAGOS: Iconic National Theatre Fluted Crown Dome on the Lagos skyline!
     const domeMat = new THREE.MeshStandardMaterial({ color: 0xded9ce, roughness: 0.65 });
@@ -2309,8 +2435,22 @@ export function createNairaCoin(isBigNote = false) {
 
 export function createVehiclePickup(type) {
   const g = new THREE.Group();
-  const color = type === 'gle' ? 0xffd13b : type === 'uber' ? 0x38bdf8 : 0xff4b4b;
-  const label = type === 'gle' ? 'GLE BENZ' : type === 'uber' ? 'UBER' : 'OKADA BIKE';
+  const color =
+    type === 'private_jet'
+      ? 0x22d3ee
+      : type === 'gle'
+      ? 0xffd13b
+      : type === 'uber'
+      ? 0x38bdf8
+      : 0xff4b4b;
+  const label =
+    type === 'private_jet'
+      ? 'PRIVATE JET ✈️'
+      : type === 'gle'
+      ? 'GLE BENZ'
+      : type === 'uber'
+      ? 'UBER'
+      : 'OKADA BIKE';
 
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(0.72, 0.08, 12, 28),
@@ -2319,14 +2459,284 @@ export function createVehiclePickup(type) {
   ring.position.y = 1.05;
   g.add(ring);
 
-  const signTex = makeSignTexture(label, '#09120e', '#ffd13b', 'PICKUP');
+  const signTex = makeSignTexture(label, '#09120e', '#ffd13b', type === 'private_jet' ? 'FLY SKY HIGH' : 'PICKUP');
   const badge = new THREE.Mesh(
-    new THREE.BoxGeometry(1.24, 0.44, 0.14),
+    new THREE.BoxGeometry(1.32, 0.44, 0.14),
     new THREE.MeshStandardMaterial({ map: signTex, emissive: color, emissiveIntensity: 0.5 })
   );
   badge.position.y = 1.05;
   g.add(badge);
 
+  return g;
+}
+
+/**
+ * SCULPTED 3D Stunt Street Ramp leading up onto Danfo / Tro-Tro / City Bus Roofs!
+ * Length = 5.4 (z: +2.7 -> -2.7), rises cleanly from y = 0 up to y = 2.48!
+ */
+export function createBusRamp() {
+  const g = new THREE.Group();
+
+  // Wedge profile extruded across lane width (2.15)
+  const shape = new THREE.Shape();
+  shape.moveTo(-2.7, 0); // top/front edge (-Z)
+  shape.lineTo(2.7, 0);  // bottom entrance (+Z)
+  shape.lineTo(-2.7, 2.48); // bus roof height!
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 2.1, bevelEnabled: false });
+  geo.translate(0, 0, -1.05);
+  geo.rotateY(-Math.PI / 2);
+
+  const body = new THREE.Mesh(geo, MATS.steel);
+  g.add(body);
+
+  // Glowing yellow-black striped ramp chevron surface on top slope!
+  const slopeLen = Math.hypot(5.4, 2.48);
+  const slopeAngle = Math.atan2(2.48, 5.4);
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#18181b';
+  ctx.fillRect(0, 0, 256, 512);
+  ctx.strokeStyle = '#ffd13b';
+  ctx.lineWidth = 28;
+  for (let y = 60; y < 500; y += 110) {
+    ctx.beginPath();
+    ctx.moveTo(32, y + 55);
+    ctx.lineTo(128, y);
+    ctx.lineTo(224, y + 55);
+    ctx.stroke();
+  }
+  const deckTex = new THREE.CanvasTexture(canvas);
+  deckTex.colorSpace = THREE.SRGBColorSpace;
+
+  const deck = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.05, slopeLen),
+    new THREE.MeshStandardMaterial({
+      map: deckTex,
+      emissive: 0x422006,
+      emissiveMap: deckTex,
+      emissiveIntensity: 0.45,
+      roughness: 0.5,
+    })
+  );
+  deck.position.set(0, 1.26, 0);
+  deck.rotation.x = -Math.PI / 2 + slopeAngle;
+  g.add(deck);
+
+  return enableShadows(g);
+}
+
+/**
+ * SCULPTED 3D Odogwu Private Jet (Flying Sky Boost Perk!)
+ * Glossy Pearl White & 24K Gold Gulfstream Jet with Swept Wings & Glowing Jet Flames!
+ */
+export function createPrivateJet(plateText = 'EKO 234') {
+  const g = new THREE.Group();
+
+  const whiteMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf8fafc,
+    roughness: 0.1,
+    metalness: 0.25,
+    clearcoat: 1.0,
+  });
+  const flameMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.85,
+  });
+
+  // Sleek Cylindrical Fuselage (flies forward along -Z)
+  const hull = new THREE.Mesh(new THREE.CapsuleGeometry(0.48, 3.6, 12, 20), whiteMat);
+  hull.rotation.x = Math.PI / 2;
+  g.add(hull);
+
+  // Gold Luxury Stripe along both sides
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.99, 0.14, 3.5), MATS.gold);
+  g.add(stripe);
+
+  // Tinted Cockpit Windshield
+  const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), MATS.glassTint);
+  cockpit.scale.set(0.92, 0.72, 1.35);
+  cockpit.position.set(0, 0.18, -1.55);
+  g.add(cockpit);
+
+  // Swept Delta Main Wings + Gold Winglets
+  [-1, 1].forEach((side) => {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.1, 1.05), whiteMat);
+    wing.position.set(side * 1.45, -0.1, 0.25);
+    wing.rotation.y = side * -0.34;
+    g.add(wing);
+
+    const winglet = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.52, 0.45), MATS.gold);
+    winglet.position.set(side * 2.66, 0.12, 0.65);
+    winglet.rotation.z = side * -0.22;
+    g.add(winglet);
+
+    // Rear Twin Turbofan Engines + Glowing Afterburner Cones!
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 1.0, 14), MATS.chrome);
+    pod.rotation.x = Math.PI / 2;
+    pod.position.set(side * 0.68, 0.12, 1.35);
+    g.add(pod);
+
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.95, 10), flameMat);
+    flame.rotation.x = Math.PI / 2;
+    flame.position.set(side * 0.68, 0.12, 2.28);
+    g.add(flame);
+  });
+
+  // Tall Vertical Tail Fin + Horizontal Stabilizer
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.35, 0.95), MATS.thiefHoodieSolid);
+  tail.position.set(0, 0.78, 1.75);
+  tail.rotation.x = -0.3;
+  g.add(tail);
+
+  const hStab = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.08, 0.48), whiteMat);
+  hStab.position.set(0, 1.32, 1.95);
+  g.add(hStab);
+
+  // Custom tail plate badge on rear wing
+  const plate = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.85, 0.26),
+    new THREE.MeshBasicMaterial({ map: createNigeriaPlateTexture(plateText), side: THREE.DoubleSide })
+  );
+  plate.position.set(0, 0.45, 2.24);
+  g.add(plate);
+
+  return enableShadows(g);
+}
+
+/**
+ * COMPLETE 3-LANE POLICE BLOCKADE + FULL 3-LANE INTERSECTING T-JUNCTION SIDE ROAD!
+ * Includes a large 3D advance highway billboard 32 units ahead ("SWIPE RIGHT/LEFT TO TURN").
+ */
+export function createTJunctionBlockade(turnSide, cityConfig) {
+  const g = new THREE.Group();
+
+  // 1. FULL 3-LANE INTERSECTING BRANCH ROAD stretching 42 units to turnSide (-1 left / +1 right)!
+  const branchRoad = new THREE.Mesh(
+    new THREE.PlaneGeometry(44, 10.6),
+    new THREE.MeshStandardMaterial({ color: 0x24272c, roughness: 0.86 })
+  );
+  branchRoad.rotation.x = -Math.PI / 2;
+  branchRoad.position.set(turnSide * 22, 0.03, 5.5);
+  g.add(branchRoad);
+
+  // Branch road white dashed lane dividers & curbs
+  const dashMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  for (let x = 6; x < 40; x += 6) {
+    [-1.6, 1.6].forEach((zOff) => {
+      const d = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.18), dashMat);
+      d.rotation.x = -Math.PI / 2;
+      d.position.set(turnSide * x, 0.05, 5.5 + zOff);
+      g.add(d);
+    });
+  }
+
+  // Glowing golden turn chevrons painted right on the intersection asphalt!
+  const arrowCanvas = document.createElement('canvas');
+  arrowCanvas.width = 256;
+  arrowCanvas.height = 256;
+  const actx = arrowCanvas.getContext('2d');
+  actx.strokeStyle = '#ffd13b';
+  actx.lineWidth = 26;
+  actx.beginPath();
+  if (turnSide > 0) {
+    actx.moveTo(40, 128);
+    actx.lineTo(205, 128);
+    actx.moveTo(145, 68);
+    actx.lineTo(208, 128);
+    actx.lineTo(145, 188);
+  } else {
+    actx.moveTo(216, 128);
+    actx.lineTo(51, 128);
+    actx.moveTo(111, 68);
+    actx.lineTo(48, 128);
+    actx.lineTo(111, 188);
+  }
+  actx.stroke();
+  const arrowTex = new THREE.CanvasTexture(arrowCanvas);
+  const roadArrow = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.5, 5.5),
+    new THREE.MeshBasicMaterial({ map: arrowTex, transparent: true })
+  );
+  roadArrow.rotation.x = -Math.PI / 2;
+  roadArrow.position.set(0, 0.06, 6.5);
+  g.add(roadArrow);
+
+  // 2. COMPLETE IMPASSABLE 3-LANE POLICE BLOCKADE straight ahead (z = -1.5)!
+  const van1 = createPolicePatrolVan();
+  van1.position.set(-2.3, 0, -1.8);
+  van1.rotation.y = 0.55;
+  g.add(van1);
+
+  const van2 = createPolicePatrolVan();
+  van2.position.set(2.3, 0, -1.8);
+  van2.rotation.y = -0.55;
+  g.add(van2);
+
+  [-3.2, 0, 3.2].forEach((x) => {
+    const bar = createRoadBarrier();
+    bar.position.set(x, 0, 0.6);
+    g.add(bar);
+  });
+
+  // Giant Red Overhead Blockade Warning Banner right above the blockade
+  const blockSign = createExpresswayGantry(
+    'POLICE BLOCKADE • TURN!',
+    turnSide > 0 ? 'SWIPE RIGHT → NEW DISTRICT' : '← SWIPE LEFT • NEW DISTRICT',
+    '#b91c1c'
+  );
+  blockSign.position.set(0, 0, 0.5);
+  g.add(blockSign);
+
+  // 3. LARGE ADVANCE 3D HIGHWAY JUNCTION BILLBOARD 30 units AHEAD so player has plenty of reaction time!
+  const bbGroup = new THREE.Group();
+  bbGroup.position.set(turnSide * 5.6, 0, 30);
+
+  const bbPole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 5.2, 10), MATS.steel);
+  bbPole.position.set(0, 2.6, 0);
+  bbGroup.add(bbPole);
+
+  const bbCanvas = document.createElement('canvas');
+  bbCanvas.width = 512;
+  bbCanvas.height = 240;
+  const ctx = bbCanvas.getContext('2d');
+  ctx.fillStyle = '#991b1b';
+  ctx.fillRect(0, 0, 512, 240);
+  ctx.strokeStyle = '#ffd13b';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(8, 8, 496, 224);
+
+  ctx.fillStyle = '#fef08a';
+  ctx.font = 'bold 38px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('T-JUNCTION BLOCKADE!', 256, 72);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 42px sans-serif';
+  ctx.fillText(turnSide > 0 ? 'SWIPE RIGHT →' : '← SWIPE LEFT', 256, 158);
+
+  const bbTex = new THREE.CanvasTexture(bbCanvas);
+  bbTex.colorSpace = THREE.SRGBColorSpace;
+  const bbMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(5.0, 2.2, 0.28),
+    new THREE.MeshStandardMaterial({
+      map: bbTex,
+      emissive: 0x450a0a,
+      emissiveMap: bbTex,
+      emissiveIntensity: 0.45,
+      roughness: 0.35,
+    })
+  );
+  bbMesh.position.set(turnSide < 0 ? 1.2 : -1.2, 4.7, 0);
+  bbGroup.add(bbMesh);
+  g.add(bbGroup);
+
+  g.userData.sirensList = [van1.userData.sirens, van2.userData.sirens].filter(Boolean);
   return g;
 }
 

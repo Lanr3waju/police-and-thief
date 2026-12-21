@@ -1155,17 +1155,21 @@ body,
 }
 
 .city-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 5px;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
 }
 
 .city-card {
+  flex: 0 0 64px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.06);
   color: rgba(255, 255, 255, 0.85);
   border-radius: 11px;
-  padding: 7px 3px;
+  padding: 6px 4px;
   cursor: pointer;
   display: flex;
   flex-direction: column;

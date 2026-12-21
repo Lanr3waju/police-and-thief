@@ -9,6 +9,9 @@ import {
   createGLE,
   createUber,
   createOkada,
+  createPrivateJet,
+  createBusRamp,
+  createTJunctionBlockade,
   createDanfo,
   createPolicePatrolVan,
   createKeke,
@@ -122,8 +125,13 @@ export class LagosRunnerGame {
     this.whooshTimer = 3.5;
 
     // Shortcut state
-    this.shortcutTimer = 20;
+    this.shortcutTimer = 22;
     this.activeShortcut = null;
+    this.junctionTimer = 34;
+    this.activeJunction = null;
+    this.turnCamYaw = 0;
+    this.skyCoinTimer = 0;
+    this.nextAudioMilestone = 250;
 
     // Camera shake
     this.shakeTime = 0;
@@ -252,6 +260,7 @@ export class LagosRunnerGame {
       gle: createGLE(specs?.vehicle || null, specs?.plateText || 'EKO 234'),
       uber: createUber(specs?.plateText || 'EKO 234'),
       okada: createOkada(false),
+      private_jet: createPrivateJet(specs?.plateText || 'EKO 234'),
     };
     Object.values(this.vehicleMeshes).forEach((m) => {
       m.visible = false;
@@ -281,8 +290,10 @@ export class LagosRunnerGame {
 
     const gleVis = this.vehicleMeshes.gle.visible;
     const uberVis = this.vehicleMeshes.uber.visible;
+    const jetVis = this.vehicleMeshes.private_jet.visible;
     this.playerGroup.remove(this.vehicleMeshes.gle);
     this.playerGroup.remove(this.vehicleMeshes.uber);
+    this.playerGroup.remove(this.vehicleMeshes.private_jet);
 
     this.vehicleMeshes.gle = createGLE(specs.vehicle, specs.plateText);
     this.vehicleMeshes.gle.visible = gleVis;
@@ -291,6 +302,10 @@ export class LagosRunnerGame {
     this.vehicleMeshes.uber = createUber(specs.plateText);
     this.vehicleMeshes.uber.visible = uberVis;
     this.playerGroup.add(this.vehicleMeshes.uber);
+
+    this.vehicleMeshes.private_jet = createPrivateJet(specs.plateText);
+    this.vehicleMeshes.private_jet.visible = jetVis;
+    this.playerGroup.add(this.vehicleMeshes.private_jet);
 
     if (this.state === 'IDLE') {
       this.setGaragePreview(showVehiclePreview);
@@ -580,6 +595,17 @@ export class LagosRunnerGame {
 
   swipeLeft() {
     if (this.state !== 'PLAYING') return;
+    // T-Junction Left Turn check (works from ANY lane in the generous approach window!)
+    if (
+      this.activeJunction &&
+      !this.activeJunction.turned &&
+      this.activeJunction.turnSide === -1 &&
+      this.activeJunction.z > -32 &&
+      this.activeJunction.z < 4.5
+    ) {
+      this._executeTJunctionTurn();
+      return;
+    }
     if (
       this.activeShortcut &&
       !this.activeShortcut.triggered &&
@@ -599,6 +625,17 @@ export class LagosRunnerGame {
 
   swipeRight() {
     if (this.state !== 'PLAYING') return;
+    // T-Junction Right Turn check (works from ANY lane in the generous approach window!)
+    if (
+      this.activeJunction &&
+      !this.activeJunction.turned &&
+      this.activeJunction.turnSide === 1 &&
+      this.activeJunction.z > -32 &&
+      this.activeJunction.z < 4.5
+    ) {
+      this._executeTJunctionTurn();
+      return;
+    }
     if (
       this.activeShortcut &&
       !this.activeShortcut.triggered &&
@@ -618,7 +655,7 @@ export class LagosRunnerGame {
 
   jump() {
     if (this.state !== 'PLAYING') return;
-    if (this.activePerk === 'gle' || this.activePerk === 'uber') return;
+    if (this.activePerk === 'gle' || this.activePerk === 'uber' || this.activePerk === 'private_jet') return;
     if (this.isGrounded) {
       this._doJump();
     } else {
@@ -628,7 +665,7 @@ export class LagosRunnerGame {
 
   slide() {
     if (this.state !== 'PLAYING') return;
-    if (this.activePerk === 'gle' || this.activePerk === 'uber') return;
+    if (this.activePerk === 'gle' || this.activePerk === 'uber' || this.activePerk === 'private_jet') return;
     if (!this.isGrounded) {
       this.playerVy = -26;
     }
@@ -658,6 +695,10 @@ export class LagosRunnerGame {
     if (this.activeShortcut) {
       this.scene.remove(this.activeShortcut.mesh);
       this.activeShortcut = null;
+    }
+    if (this.activeJunction) {
+      this.scene.remove(this.activeJunction.mesh);
+      this.activeJunction = null;
     }
 
     this.lane = 1;
@@ -694,7 +735,11 @@ export class LagosRunnerGame {
     this.isBlackout = false;
     this.rainPoints.visible = false;
     this.sfx.setRain(false);
-    this.shortcutTimer = 20;
+    this.shortcutTimer = 22;
+    this.junctionTimer = 34;
+    this.turnCamYaw = 0;
+    this.skyCoinTimer = 0;
+    this.nextAudioMilestone = 250;
     this.distSinceLastWave = 14;
     this.lastSafeLane = 1;
     this.lastWaveNeededJump = false;
@@ -776,6 +821,11 @@ export class LagosRunnerGame {
    * - Never spawns empty cash-only highways (every Naira drop sits beside real hazards!).
    */
   _spawnWave() {
+    // Pause ground wave spawning when a T-Junction blockade is right ahead so the intersection stays clean!
+    if (this.activeJunction && !this.activeJunction.turned && this.activeJunction.z < 5) {
+      return;
+    }
+
     const spawnZ = -108;
 
     // Pick a guaranteed reachable escape lane (within 1 swipe of the previous safe lane!)
@@ -784,12 +834,43 @@ export class LagosRunnerGame {
     const otherLanes = [0, 1, 2].filter((l) => l !== safeLane);
     let thisWaveNeededJump = false;
 
-    // Guaranteed milestone vehicle perk every 360m (placed in safe/reachable lane)
+    // Guaranteed milestone vehicle perk every 320m (includes Private Jet!)
     if (this.distance >= this.nextMilestoneDist) {
-      this.nextMilestoneDist += 360;
-      const types = ['gle', 'uber', 'okada'];
+      this.nextMilestoneDist += 320;
+      const types = ['private_jet', 'gle', 'uber', 'okada'];
       const chosen = types[Math.floor(Math.random() * types.length)];
       this._spawnPickup(chosen, safeLane, spawnZ);
+    }
+
+    // ELEVATED RAMP + DANFO BUS-ROOF PARKOUR CHAIN (~24% of standard waves when not in special event!)
+    if (!this.activeEvent && this.activePerk !== 'private_jet' && Math.random() < 0.24) {
+      const rampLane = safeLane;
+      // Ramp rises from y=0 -> y=2.48 leading straight onto Bus 1 roof!
+      this._spawnObstacle('ramp', rampLane, spawnZ);
+      this._spawnObstacle('danfo', rampLane, spawnZ - 5.1);
+      // Elevated roof coins on Bus 1!
+      this._spawnCoinLine(rampLane, spawnZ - 3.6, 3, false, 3.45);
+
+      // Jumpable roof-to-roof gap onto Bus 2 (same lane or adjacent lane hop!)
+      const bus2Lane = Math.random() < 0.55 ? rampLane : otherLanes[0];
+      this._spawnObstacle('danfo', bus2Lane, spawnZ - 14.5);
+      this._spawnCoinLine(bus2Lane, spawnZ - 13.0, 3, true, 3.45);
+
+      // Optional 3rd bus in the elevated chain at higher heat!
+      if (this.heatLevel >= 2 && Math.random() < 0.6) {
+        this._spawnObstacle('danfo', bus2Lane, spawnZ - 23.8);
+        this._spawnCoinLine(bus2Lane, spawnZ - 22.3, 3, false, 3.45);
+        this.distSinceLastWave = -16; // Give generous clear landing space after the 3-bus chain
+      } else {
+        this.distSinceLastWave = -9;
+      }
+
+      // Add a street hazard in one non-ramp lane so the road stays busy below
+      const sideHazardLane = otherLanes.find((l) => l !== bus2Lane) ?? otherLanes[0];
+      this._spawnObstacle(Math.random() < 0.5 ? 'keke' : 'hawker', sideHazardLane, spawnZ - 3);
+      this.lastSafeLane = bus2Lane;
+      this.lastWaveNeededJump = false;
+      return;
     }
 
     if (this.activeEvent === 'GO_SLOW') {
@@ -886,12 +967,12 @@ export class LagosRunnerGame {
       this._spawnObstacle(fairType, safeLane, spawnZ);
       thisWaveNeededJump = true;
     } else {
-      // Balanced earned Naira economy: modest cash drops placed in the active weave lane
+      // Balanced earned Naira economy: modest cash drops + occasional Private Jet / GLE / Uber / Okada!
       const roll = Math.random();
-      if (roll < 0.06) {
-        const v = ['gle', 'uber', 'okada'][Math.floor(Math.random() * 3)];
+      if (roll < 0.075) {
+        const v = ['private_jet', 'gle', 'uber', 'okada'][Math.floor(Math.random() * 4)];
         this._spawnPickup(v, safeLane, spawnZ);
-      } else if (roll < 0.14) {
+      } else if (roll < 0.145) {
         this._spawnPickup('suya', safeLane, spawnZ);
       } else if (roll < 0.52) {
         this._spawnCoinLine(safeLane, spawnZ, 2 + Math.floor(Math.random() * 3));
@@ -913,14 +994,23 @@ export class LagosRunnerGame {
     let extraSpeed = 0;
     let crossDir = 0;
     let policeRig = null;
+    let roofTop = false;
 
     switch (kind) {
+      case 'ramp':
+        mesh = createBusRamp();
+        height = 2.48;
+        halfZ = 2.7;
+        halfX = 1.05;
+        roofTop = true;
+        break;
       case 'danfo':
         mesh = createDanfo(this.city);
-        height = this.city.vehicle.primaryKind === 'micra' ? 1.85 : 2.5;
-        halfZ = this.city.vehicle.primaryKind === 'micra' ? 1.85 : 2.4;
-        halfX = this.city.vehicle.primaryKind === 'micra' ? 0.9 : 1.02;
+        height = this.city.vehicle.primaryKind === 'micra' ? 1.85 : 2.48;
+        halfZ = this.city.vehicle.primaryKind === 'micra' ? 1.85 : 2.45;
+        halfX = this.city.vehicle.primaryKind === 'micra' ? 0.92 : 1.04;
         heavy = true;
+        roofTop = true;
         break;
       case 'patrol_van':
         mesh = createPolicePatrolVan();
@@ -928,6 +1018,7 @@ export class LagosRunnerGame {
         halfZ = 2.25;
         halfX = 1.0;
         heavy = true;
+        roofTop = true;
         break;
       case 'keke':
         mesh = createKeke(this.city);
@@ -1019,21 +1110,24 @@ export class LagosRunnerGame {
       extraSpeed,
       crossDir,
       policeRig,
+      roofTop,
+      nearMissed: false,
       hit: false,
     });
   }
 
-  _spawnCoinLine(lane, startZ, count, bigNotes = false) {
+  _spawnCoinLine(lane, startZ, count, bigNotes = false, yHeight = 1.08) {
     for (let i = 0; i < count; i++) {
       const isNote = bigNotes ? Math.random() < 0.45 : Math.random() < 0.12;
       const mesh = createNairaCoin(isNote);
-      mesh.position.set(LANE_X[lane], 1.08, startZ - i * 2.2);
+      mesh.position.set(LANE_X[lane], yHeight, startZ - i * 2.2);
       this.scene.add(mesh);
       this.pickups.push({
         type: isNote ? 'note' : 'coin',
         mesh,
         z: startZ - i * 2.2,
         x: LANE_X[lane],
+        y: yHeight,
         collected: false,
       });
     }
@@ -1041,15 +1135,56 @@ export class LagosRunnerGame {
 
   _spawnPickup(type, lane, z) {
     const mesh = type === 'suya' ? createSuyaPickup() : createVehiclePickup(type);
-    mesh.position.set(LANE_X[lane], type === 'suya' ? 1.18 : 0.1, z);
+    const y = type === 'suya' ? 1.18 : 0.1;
+    mesh.position.set(LANE_X[lane], y, z);
     this.scene.add(mesh);
     this.pickups.push({
       type,
       mesh,
       z,
       x: LANE_X[lane],
+      y: 1.1,
       collected: false,
     });
+  }
+
+  _spawnTJunction() {
+    if (this.activeJunction || this.activeShortcut || this.activePerk === 'private_jet') return;
+    const turnSide = Math.random() < 0.5 ? -1 : 1;
+    const mesh = createTJunctionBlockade(turnSide, this.city);
+    mesh.position.set(0, 0, -138);
+    this.scene.add(mesh);
+    this.activeJunction = { mesh, turnSide, z: -138, turned: false };
+    this.sfx.playPoliceWhistle(0.45);
+  }
+
+  _executeTJunctionTurn() {
+    const j = this.activeJunction;
+    if (!j || j.turned) return;
+    j.turned = true;
+
+    // Cinematic 90-degree turn swing into another district of the same city!
+    this.turnCamYaw = -j.turnSide * 0.55;
+    this.naira += 150;
+    this.policeDist = Math.min(12, this.policeDist + 2.8);
+    this.sfx.playMilestone();
+    this.sfx.playSwipe();
+    this._spawnDustPuff(new THREE.Vector3(this.playerX, 0.3, 0), 0xffd13b);
+
+    // Advance immediately into the next district of the current city!
+    this.zoneIndex = (this.zoneIndex + 1) % this.city.zones.length;
+    this.ui.setZone(this.city.zones[this.zoneIndex]);
+
+    // Remove the roadblock and clear immediate street obstacles for the fresh turned avenue!
+    this.scene.remove(j.mesh);
+    this.activeJunction = null;
+    this.obstacles.forEach((o) => {
+      if (o.z > -45) {
+        o.hit = true;
+        o.mesh.visible = false;
+      }
+    });
+    this.lane = 1;
   }
 
   _spawnShortcutGate() {
@@ -1069,7 +1204,19 @@ export class LagosRunnerGame {
     this.activePerk = type;
     this.perksUsed++;
 
-    if (type === 'gle') {
+    if (type === 'private_jet') {
+      this.perkDuration = 8.5;
+      this.perkTimer = 8.5;
+      this.thief.root.visible = false;
+      this.vehicleMeshes.private_jet.visible = true;
+      this.policeDist = 18;
+      this.skyCoinTimer = 0.1;
+      this.ui.showPerk('ODOGWU PRIVATE JET ✈️', 'SKY FLIGHT');
+      this.ui.setVignette('boost');
+      this.ui.setSpeedLines(true);
+      this.sfx.playVehicleStart('private_jet');
+      this.sfx.playMilestone();
+    } else if (type === 'gle') {
       const specs = this.store ? this.store.getEquippedSpecs() : null;
       this.perkDuration = 7.5;
       this.perkTimer = 7.5;
@@ -1122,6 +1269,7 @@ export class LagosRunnerGame {
   }
 
   _endPerk() {
+    const wasJet = this.activePerk === 'private_jet';
     this.activePerk = null;
     this.perkTimer = 0;
     this.uberShield = false;
@@ -1131,6 +1279,20 @@ export class LagosRunnerGame {
     this.ui.hidePerk();
     this.ui.setSpeedLines(false);
     this.ui.setVignette('');
+
+    if (wasJet) {
+      // Smooth safe descent from sky back onto the street chase!
+      this.isGrounded = false;
+      this.playerVy = -4;
+      this.invincibleTimer = 2.0;
+      this.policeDist = 6.2;
+      this.obstacles.forEach((o) => {
+        if (o.z > -42) {
+          o.hit = true;
+          o.mesh.visible = false;
+        }
+      });
+    }
   }
 
   _triggerShortcut(sc) {
@@ -1399,7 +1561,8 @@ export class LagosRunnerGame {
     // 1. Fair gradual difficulty scaling (fast & exciting, NEVER uncontrollable!)
     this.baseSpeed = Math.min(38, 19.5 + this.distance * 0.011);
     let perkSpeedBonus = 0;
-    if (this.activePerk === 'gle') perkSpeedBonus = 11.5;
+    if (this.activePerk === 'private_jet') perkSpeedBonus = 15.0;
+    else if (this.activePerk === 'gle') perkSpeedBonus = 11.5;
     else if (this.activePerk === 'okada') perkSpeedBonus = 9.5;
     else if (this.activePerk === 'uber') perkSpeedBonus = 7.5;
     else if (this.activePerk === 'suya') perkSpeedBonus = 6.5;
@@ -1407,6 +1570,12 @@ export class LagosRunnerGame {
     this.currentSpeed = this.baseSpeed + perkSpeedBonus;
     const dz = this.currentSpeed * dt;
     this.distance += dz * 0.62;
+
+    // Adaptive Audio Milestone celebration every 250m!
+    if (this.distance >= this.nextAudioMilestone) {
+      this.nextAudioMilestone += 250;
+      this.sfx.playMilestone();
+    }
 
     const newHeat = Math.min(5, 1 + Math.floor(this.distance / 240));
     if (newHeat !== this.heatLevel) {
@@ -1428,10 +1597,14 @@ export class LagosRunnerGame {
 
     if (this.invincibleTimer > 0) {
       this.invincibleTimer -= dt;
-      this.thief.root.visible = this.activePerk === 'gle' || this.activePerk === 'uber'
+      const inClosedVehicle =
+        this.activePerk === 'gle' ||
+        this.activePerk === 'uber' ||
+        this.activePerk === 'private_jet';
+      this.thief.root.visible = inClosedVehicle
         ? false
         : Math.floor(this.elapsed * 18) % 2 === 0;
-      if (this.invincibleTimer <= 0 && this.activePerk !== 'gle' && this.activePerk !== 'uber') {
+      if (this.invincibleTimer <= 0 && !inClosedVehicle) {
         this.thief.root.visible = true;
       }
     }
@@ -1453,24 +1626,69 @@ export class LagosRunnerGame {
       this.whooshTimer = 3.5 + Math.random() * 4.5;
     }
 
-    // 2. Player movement, jump, slide & footstep dust puffs
+    // 2. Player lateral movement, Private Jet sky altitude, Ramp climbing, Bus-Roof running & Jump!
     const targetX = LANE_X[this.lane];
-    const laneSnap = this.activePerk === 'okada' ? 19 : 13.5;
+    const isFlying = this.activePerk === 'private_jet';
+    const laneSnap = this.activePerk === 'okada' || isFlying ? 18 : 13.5;
     const prevX = this.playerX;
     this.playerX = THREE.MathUtils.lerp(this.playerX, targetX, Math.min(1, dt * laneSnap));
     const lateralVel = (this.playerX - prevX) / Math.max(dt, 0.001);
 
     if (this.jumpBuffer > 0) this.jumpBuffer -= dt;
 
-    if (!this.isGrounded) {
-      this.playerVy -= 38 * dt;
-      this.playerY += this.playerVy * dt;
-      if (this.playerY <= 0) {
-        this.playerY = 0;
-        this.playerVy = 0;
-        this.isGrounded = true;
-        this._spawnDustPuff(new THREE.Vector3(this.playerX, 0.15, 0.2));
-        if (this.jumpBuffer > 0) this._doJump();
+    if (isFlying) {
+      // Smooth Private Jet high-altitude flight + continuous free sky coins & notes!
+      this.playerY = THREE.MathUtils.lerp(this.playerY, 6.8 + Math.sin(this.elapsed * 4) * 0.22, dt * 4.5);
+      this.playerVy = 0;
+      this.isGrounded = false;
+      this.isSliding = false;
+
+      this.skyCoinTimer -= dt;
+      if (this.skyCoinTimer <= 0) {
+        this.skyCoinTimer = 0.42;
+        const skyLane = Math.floor(Math.random() * 3);
+        this._spawnCoinLine(skyLane, -62, 4, Math.random() < 0.45, 7.0);
+      }
+    } else {
+      // Compute dynamic ground / ramp / Danfo bus-roof elevation under the runner!
+      let supportY = 0;
+      for (const o of this.obstacles) {
+        if (o.hit || !o.roofTop) continue;
+        if (Math.abs(o.mesh.position.x - this.playerX) > o.halfX + 0.35) continue;
+
+        if (o.kind === 'ramp' && Math.abs(o.z) <= o.halfZ + 0.45) {
+          // Smooth incline from y=0 at entrance (+halfZ) up to y=2.48 at top (-halfZ)
+          const progress = THREE.MathUtils.clamp((o.halfZ - o.z) / (o.halfZ * 2), 0, 1);
+          const rampY = progress * 2.48;
+          if (this.playerY <= rampY + 0.55) {
+            supportY = Math.max(supportY, rampY);
+          }
+        } else if (o.kind !== 'ramp' && Math.abs(o.z) <= o.halfZ + 0.45) {
+          // Standing / landing cleanly on top of a Danfo / City Bus / Patrol Van roof!
+          if (this.playerY >= o.height - 0.68 && this.playerVy <= 3.5) {
+            supportY = Math.max(supportY, o.height);
+          }
+        }
+      }
+
+      if (this.playerY > supportY + 0.05 || !this.isGrounded) {
+        this.playerVy -= 38 * dt;
+        this.playerY += this.playerVy * dt;
+        if (this.playerY <= supportY) {
+          this.playerY = supportY;
+          this.playerVy = 0;
+          this.isGrounded = true;
+          this._spawnDustPuff(new THREE.Vector3(this.playerX, supportY + 0.12, 0.2));
+          if (this.jumpBuffer > 0) this._doJump();
+        }
+      } else {
+        // Track rising ramp smoothly or drop off bus-roof edge naturally!
+        if (supportY < this.playerY - 0.25) {
+          this.isGrounded = false;
+        } else {
+          this.playerY = supportY;
+          this.isGrounded = true;
+        }
       }
     }
 
@@ -1480,8 +1698,19 @@ export class LagosRunnerGame {
     }
 
     this.playerGroup.position.set(this.playerX, this.playerY, 0);
-    const leanFactor = this.activePerk === 'okada' ? -0.048 : -0.022;
-    this.playerGroup.rotation.z = THREE.MathUtils.clamp(lateralVel * leanFactor, -0.38, 0.38);
+    const leanFactor = isFlying ? -0.055 : this.activePerk === 'okada' ? -0.048 : -0.022;
+    this.playerGroup.rotation.z = THREE.MathUtils.clamp(lateralVel * leanFactor, -0.45, 0.45);
+
+    // Feed live gameplay state into Adaptive Audio Engine every frame!
+    this.sfx.updateAdaptive({
+      speed: this.currentSpeed,
+      isGrounded: this.isGrounded,
+      isSliding: this.isSliding,
+      isFlying,
+      activePerk: this.activePerk,
+      policeDist: this.policeDist,
+      isRaining: this.isRaining,
+    });
 
     // Running dust / vehicle exhaust puffs
     this.dustTimer -= dt;
@@ -1492,7 +1721,10 @@ export class LagosRunnerGame {
       this._spawnDustPuff(new THREE.Vector3(this.playerX, 0.15, this.activePerk ? 1.8 : 0.3), puffColor);
     }
 
-    if (this.activePerk === 'gle' || this.activePerk === 'uber') {
+    if (this.activePerk === 'private_jet') {
+      // Jet flies cleanly with subtle wing pitch
+      this.vehicleMeshes.private_jet.rotation.x = Math.sin(this.elapsed * 3) * 0.04;
+    } else if (this.activePerk === 'gle' || this.activePerk === 'uber') {
       const wheels = this.vehicleMeshes[this.activePerk].userData.wheels || [];
       wheels.forEach((w) => (w.rotation.x -= dt * this.currentSpeed * 0.9));
     } else if (this.activePerk === 'okada') {
@@ -1661,11 +1893,11 @@ export class LagosRunnerGame {
       this.rainPoints.geometry.attributes.position.needsUpdate = true;
     }
 
-    // 6. Shortcut gate spawning & prompt
+    // 6. Shortcut gates & T-Junction Complete Police Blockades!
     this.shortcutTimer -= dt;
-    if (this.shortcutTimer <= 0 && !this.activeShortcut) {
+    if (this.shortcutTimer <= 0 && !this.activeShortcut && !this.activeJunction && !isFlying) {
       this._spawnShortcutGate();
-      this.shortcutTimer = 24 + Math.random() * 14;
+      this.shortcutTimer = 28 + Math.random() * 14;
     }
 
     if (this.activeShortcut) {
@@ -1674,6 +1906,45 @@ export class LagosRunnerGame {
       if (this.activeShortcut.z > 16) {
         this.scene.remove(this.activeShortcut.mesh);
         this.activeShortcut = null;
+      }
+    }
+
+    // T-Junction Complete 3-Lane Police Blockade (Swipe Left/Right into new city district!)
+    this.junctionTimer -= dt;
+    if (this.junctionTimer <= 0 && !this.activeJunction && !this.activeShortcut && !isFlying) {
+      this._spawnTJunction();
+      this.junctionTimer = 36 + Math.random() * 14;
+    }
+
+    if (this.activeJunction) {
+      this.activeJunction.z += dz;
+      this.activeJunction.mesh.position.z = this.activeJunction.z;
+
+      // Flash blockade patrol van roof sirens
+      if (this.activeJunction.mesh.userData.sirensList) {
+        const blink = Math.floor(this.elapsed * 10) % 2 === 0;
+        this.activeJunction.mesh.userData.sirensList.forEach((s) => {
+          s.red.visible = blink;
+          s.blue.visible = !blink;
+        });
+      }
+
+      // If player fails to swipe-turn before hitting the blockade (and isn't flying above in Jet!)
+      if (!this.activeJunction.turned && this.activeJunction.z >= 1.2) {
+        if (isFlying || this.invincibleTimer > 0) {
+          this.activeJunction.turned = true;
+        } else if (this._tryExtraLifeRevive()) {
+          this.scene.remove(this.activeJunction.mesh);
+          this.activeJunction = null;
+        } else {
+          this._gameOver('Cornered at the Police T-Junction Blockade! Swipe to turn!');
+          return;
+        }
+      }
+
+      if (this.activeJunction && this.activeJunction.z > 22) {
+        this.scene.remove(this.activeJunction.mesh);
+        this.activeJunction = null;
       }
     }
 
@@ -1717,15 +1988,27 @@ export class LagosRunnerGame {
         o.mesh.userData.hazards.forEach((h) => (h.visible = hzOn));
       }
 
-      if (!o.hit && Math.abs(o.z) < o.halfZ + 0.55) {
+      // Collision check (skip ramps & skip buses when safely running on their roof or flying in Private Jet!)
+      if (!o.hit && o.kind !== 'ramp' && !isFlying && Math.abs(o.z) < o.halfZ + 0.52) {
         const dx = Math.abs(o.mesh.position.x - this.playerX);
         if (dx < o.halfX + playerHalfX) {
           const clearedByJump = o.jumpable && this.playerY > 1.05;
           const clearedBySlide = o.slideable && this.isSliding;
-          if (!clearedByJump && !clearedBySlide) {
+          const safelyOnRoof = o.roofTop && this.playerY >= o.height - 0.68;
+          if (!clearedByJump && !clearedBySlide && !safelyOnRoof) {
             this._handleObstacleHit(o);
             if (this.state !== 'PLAYING') return;
           }
+        }
+      }
+
+      // NEAR-MISS OBSTACLE DETECTOR -> Sharp stereo-panned high-velocity Doppler whoosh!
+      if (!o.hit && !o.nearMissed && o.kind !== 'ramp' && !isFlying && o.z > 0.45 && o.z < 3.2) {
+        const dx = Math.abs(o.mesh.position.x - this.playerX);
+        if (dx < o.halfX + 1.55 && this.playerY < o.height + 0.8) {
+          o.nearMissed = true;
+          const pan = o.mesh.position.x > this.playerX ? 0.65 : -0.65;
+          this.sfx.playNearMiss(pan);
         }
       }
 
@@ -1742,7 +2025,8 @@ export class LagosRunnerGame {
       p.mesh.position.z = p.z;
       p.mesh.rotation.y += dt * 3.4;
 
-      if (!p.collected && Math.abs(p.z) < 1.25 && Math.abs(p.x - this.playerX) < 1.15) {
+      const dy = Math.abs((p.y ?? 1.1) - (this.playerY + 1.0));
+      if (!p.collected && Math.abs(p.z) < 1.35 && Math.abs(p.x - this.playerX) < 1.25 && dy < 1.65) {
         p.collected = true;
         this.scene.remove(p.mesh);
         this.pickups.splice(i, 1);
@@ -1765,14 +2049,16 @@ export class LagosRunnerGame {
       }
     }
 
-    // 10. Dynamic Camera Follow + FOV Punch + Shake
-    const targetFov = this.activePerk ? 68 : 58 + (this.currentSpeed - 19.5) * 0.24;
+    // 10. Dynamic Camera Follow (adapts smoothly to bus-roof height, Private Jet sky flight & T-Junction turn!)
+    const targetFov = isFlying ? 71 : this.activePerk ? 66 : 58 + (this.currentSpeed - 19.5) * 0.24;
     this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, dt * 5);
     this.camera.updateProjectionMatrix();
 
-    let camX = this.playerX * 0.45;
-    let camY = 5.4 + this.playerY * 0.28;
-    let camZ = this.activePerk === 'gle' ? 9.6 : 8.7;
+    this.turnCamYaw = THREE.MathUtils.lerp(this.turnCamYaw, 0, Math.min(1, dt * 4.5));
+
+    let camX = this.playerX * 0.45 + Math.sin(this.turnCamYaw) * 6.5;
+    let camY = isFlying ? 10.6 : 5.4 + this.playerY * 0.62;
+    let camZ = isFlying ? 10.6 : this.activePerk === 'gle' ? 9.6 : 8.7;
 
     if (this.shakeTime > 0) {
       this.shakeTime -= dt;
@@ -1781,7 +2067,11 @@ export class LagosRunnerGame {
     }
 
     this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, dt * 9));
-    this.camera.lookAt(this.playerX * 0.35, 1.35 + this.playerY * 0.2, -9.5);
+    this.camera.lookAt(
+      this.playerX * 0.35 - Math.sin(this.turnCamYaw) * 5.0,
+      isFlying ? 6.2 : 1.35 + this.playerY * 0.55,
+      -9.5
+    );
 
     this.ui.updateStats(Math.floor(this.distance), this.naira);
   }
