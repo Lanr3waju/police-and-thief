@@ -105,7 +105,7 @@ function updateRoleAndCharacterUI() {
 
   const nameEl = el('active-char-name');
   if (nameEl) {
-    nameEl.textContent = `${isPolice ? '👮' : '🏃'} ${activeChar.name}`;
+    nameEl.textContent = activeChar.name;
   }
   const perkEl = el('active-char-perk');
   if (perkEl) {
@@ -115,30 +115,21 @@ function updateRoleAndCharacterUI() {
     const jmpPct = Math.round((bonuses.jumpMult - 1) * 100);
     const carPct = Math.round((bonuses.vehicleRateMult - 1) * 100);
     const naiPct = Math.round((bonuses.nairaMult - 1) * 100);
-    if (spdPct > 0) gearBoosts.push(`⚡+${spdPct}%`);
-    if (jmpPct > 0) gearBoosts.push(`🦘+${jmpPct}%`);
-    if (carPct > 0) gearBoosts.push(`🚗+${carPct}%`);
-    if (naiPct > 0) gearBoosts.push(`💰+${naiPct}%`);
-    if (bonuses.stumbleShield > 0) gearBoosts.push('🛡️Shield');
-    perkEl.textContent = gearBoosts.length ? gearBoosts.join(' • ') : activeChar.perkLabel;
-  }
-
-  const subEl = el('city-header-sub');
-  if (subEl) {
-    subEl.textContent = isPolice
-      ? 'Hit the siren. Dodge traffic. Catch the fleeing suspect!'
-      : 'Click the laptop. Grab the cash. Outrun the boys in black.';
+    if (carPct > 0) gearBoosts.push(`+${carPct}% Car`);
+    else if (spdPct > 0) gearBoosts.push(`+${spdPct}% Spd`);
+    if (naiPct > 0) gearBoosts.push(`+${naiPct}% ₦`);
+    else if (jmpPct > 0) gearBoosts.push(`+${jmpPct}% Jmp`);
+    perkEl.textContent = gearBoosts.length ? gearBoosts.slice(0, 2).join(' · ') : activeChar.perkLabel;
   }
 
   const playBtn = el('btn-play');
   if (playBtn) playBtn.classList.toggle('police-mode', isPolice);
-  const playIcon = el('btn-play-icon');
-  if (playIcon) playIcon.textContent = isPolice ? '🚔' : '💻';
   const playText = el('btn-play-text');
   if (playText) {
-    playText.textContent = `SOLO • ${city.shortLabel}`;
+    playText.textContent = 'PLAY SOLO';
   }
   updateWalletUI();
+  renderLobbyLiveStatus(mp?.lastLobbyStatus);
 }
 
 function updatePlayerBadge() {
@@ -411,6 +402,7 @@ const ui = {
     el('cities-modal')?.classList.add('hidden');
     el('queue-modal')?.classList.add('hidden');
     el('match-result-modal')?.classList.add('hidden');
+    mp.stopLobbyWatch();
     const hud = el('hud');
     hud.classList.remove('hidden');
     hud.classList.toggle('in-1v1', is1v1);
@@ -504,17 +496,22 @@ const ui = {
     const hudCity = el('hud-city-label');
     if (hudCity) hudCity.textContent = city.shortLabel;
     const idx = Math.max(0, CITY_ORDER.indexOf(city.id));
-    const chip = el('city-header-chip');
-    if (chip) {
-      chip.textContent = `${city.flag || '🇳🇬'} ${city.name.toUpperCase()} (${idx + 1}/${CITY_ORDER.length}) • SWITCH ▾`;
+    const flagEl = el('lobby-city-flag');
+    if (flagEl) {
+      flagEl.innerHTML = renderFlagHtml(city.country || 'NG', 'flag-sm');
     }
-    const desc = el('city-active-desc');
-    if (desc) {
-      desc.textContent = `${city.environmentBadge || ''} • ${city.cardSubtitle}`;
+    const nameEl = el('lobby-city-name');
+    if (nameEl) {
+      nameEl.textContent =
+        city.id === 'portharcourt'
+          ? 'Port Harcourt'
+          : city.id === 'oyo'
+          ? 'Oyo (Ibadan)'
+          : city.name.split(' (')[0];
     }
-    const playText = el('btn-play-text');
-    if (playText) {
-      playText.textContent = `SOLO • ${city.shortLabel}`;
+    const idxEl = el('lobby-city-index');
+    if (idxEl) {
+      idxEl.textContent = `${idx + 1}/${CITY_ORDER.length}`;
     }
     const nextId = CITY_ORDER[(idx + 1) % CITY_ORDER.length];
     const nextCity = getCityConfig(nextId);
@@ -537,6 +534,7 @@ const ui = {
     el('intro-cta-box').classList.remove('hidden');
     el('start-screen').classList.remove('hidden');
     updateRoleAndCharacterUI();
+    mp.startLobbyWatch(renderLobbyLiveStatus);
   },
 
   setVignette(mode) {
@@ -903,7 +901,55 @@ const mp = new MultiplayerClient(() => lb.profile, {
     show1v1MatchResult(result);
   },
 });
+function renderLobbyLiveStatus(status) {
+  if (!status) return;
+  const online = Math.max(1, Number(status.onlineCount || 1));
+  const qTotal = Math.max(0, Number(status.queueTotal || 0));
+  const qPolice = Math.max(0, Number(status.queuePolice || 0));
+  const qThief = Math.max(0, Number(status.queueThief || 0));
+
+  const myRole = store.getRole();
+  const oppWaiting = myRole === 'police' ? qThief : qPolice;
+  const oppRoleLabel = myRole === 'police' ? 'Thief' : 'Police';
+
+  const onlineEl = el('lobby-online-text');
+  if (onlineEl) {
+    onlineEl.textContent = `${online} Online`;
+  }
+
+  const queueEl = el('lobby-queue-text');
+  const liveBar = el('lobby-live-bar');
+  if (queueEl) {
+    if (oppWaiting > 0) {
+      queueEl.textContent = `${oppWaiting} ${oppRoleLabel} waiting — Instant Match`;
+      liveBar?.classList.add('match-ready');
+    } else if (qTotal > 0) {
+      queueEl.textContent = `${qTotal} in 1v1 Queue (${qPolice}P · ${qThief}T)`;
+      liveBar?.classList.remove('match-ready');
+    } else {
+      queueEl.textContent = '0 in 1v1 Queue · Ready';
+      liveBar?.classList.remove('match-ready');
+    }
+  }
+
+  const badge = el('btn-1v1-queue-badge');
+  if (badge) {
+    if (qTotal > 0) {
+      badge.textContent = `${qTotal} LIVE`;
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+  }
+
+  const qMeta = el('queue-live-meta');
+  if (qMeta) {
+    qMeta.textContent = `${online} Online · ${qPolice} Police · ${qThief} Thief in queue`;
+  }
+}
+
 window.__mpClient = mp;
+mp.startLobbyWatch(renderLobbyLiveStatus);
 
 async function start1v1QueueFlow() {
   if (!lb.hasProfile()) {
@@ -1237,33 +1283,7 @@ updateRoleAndCharacterUI();
   }
 }
 
-// Build interactive 9-City 3x3 Selector Grid (ALL 9 West African Cities visible at once!)
 function renderCitySelector() {
-  const grid = el('city-grid');
-  if (!grid) return;
-  grid.innerHTML = CITY_ORDER.map((id) => {
-    const c = getCityConfig(id);
-    const active = id === selectedCityId ? 'active' : '';
-    const shortName =
-      id === 'portharcourt'
-        ? 'PH City'
-        : id === 'oyo'
-        ? 'Oyo'
-        : id === 'benin'
-        ? 'Benin'
-        : c.name.split(' ')[0];
-    return `
-      <button type="button" class="city-card ${active}" data-city="${id}" aria-pressed="${id === selectedCityId}">
-        <span class="city-card-emoji">${c.flag || '🇳🇬'}</span>
-        <span class="city-card-name">${shortName}</span>
-      </button>
-    `;
-  }).join('');
-
-  grid.querySelectorAll('.city-card').forEach((btn) => {
-    btn.addEventListener('click', () => selectCity(btn.getAttribute('data-city'), false));
-  });
-
   ui.setCityHUD(getCityConfig(selectedCityId));
 }
 

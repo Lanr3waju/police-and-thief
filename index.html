@@ -131,9 +131,10 @@
         </div>
       </div>
 
-      <!-- Start / Intro Screen -->
-      <div id="start-screen">
-        <div class="title-header">
+      <!-- Start / HD Studio Lobby Screen -->
+      <div id="start-screen" class="lobby-screen">
+        <!-- Top Solid Header Bar + Crisp Logo -->
+        <header class="lobby-top">
           <div class="top-player-bar">
             <div id="player-pill" class="player-pill hidden">
               <span class="player-dot"></span>
@@ -142,88 +143,134 @@
               <button id="btn-switch-user" class="mini-link" title="Switch Player">Switch</button>
             </div>
             <div class="wallet-pill" title="Saved Spendable Naira Wallet">
-              <span>💰</span>
+              <svg class="wallet-coin-svg" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+                <circle cx="10" cy="10" r="9" fill="#f5c527" stroke="#fde068" stroke-width="1.5"/>
+                <text x="10" y="14" text-anchor="middle" font-size="11" font-weight="900" fill="#171103">₦</text>
+              </svg>
               <strong id="menu-wallet">₦0</strong>
               <span id="menu-lives" class="menu-lives hidden">❤️ 0</span>
             </div>
           </div>
-          <div class="menu-nav-row">
-            <button id="btn-open-chars" class="nav-chip-btn chars-chip">👤 CHARACTERS</button>
-            <button id="btn-open-shop" class="nav-chip-btn shop-chip">🛍️ SHOP</button>
-            <button id="btn-open-casualties" class="nav-chip-btn cas-chip">
-              🚨 CASUALTIES <span id="cas-badge" class="notif-dot hidden">!</span>
-            </button>
-            <button id="btn-open-lb" class="lb-chip-btn">🏆 RANKS</button>
-          </div>
 
-          <button type="button" id="city-header-chip" class="lagos-chip city-chip-btn" title="Switch City">
-            🇳🇬 LAGOS • EKO FOR SHOW ▾
-          </button>
-          <h1 class="game-title">
+          <h1 class="game-title lobby-title">
             <span class="title-police">POLICE</span>
             <span class="title-amp">&amp;</span>
             <span class="title-thief">THIEF</span>
           </h1>
-          <p id="city-header-sub" class="game-subtitle">
-            Click the laptop. Grab the cash. Outrun the boys in black.
-          </p>
+        </header>
+
+        <!-- Open HD Studio Character Spotlight Spacer + Compact Floating Stat Pill -->
+        <div class="lobby-hero-spacer">
+          <div class="hero-stat-pill" id="start-best-row">
+            <span>BEST <strong id="start-best-dist">0m</strong></span>
+            <span id="start-arrests-sep" class="hidden">·</span>
+            <span id="start-arrests-wrap" class="hidden">ARRESTS <strong id="start-arrests">0</strong></span>
+          </div>
         </div>
 
-        <div class="intro-prompt-box" id="intro-cta-box">
-          <!-- Playable Role Toggle (Thief vs Police) + Active Character & Perk Strip -->
-          <div class="role-char-panel">
-            <div class="role-toggle-bar" role="radiogroup" aria-label="Select Role">
-              <button type="button" id="btn-role-thief" class="role-btn active" data-role="thief" aria-pressed="true">
-                🏃 PLAY AS THIEF
-              </button>
-              <button type="button" id="btn-role-police" class="role-btn" data-role="police" aria-pressed="false">
-                👮 PLAY AS POLICE
-              </button>
-            </div>
-            <button type="button" id="active-char-pill" class="active-char-strip" title="Switch Character & Perks">
-              <div class="active-char-info">
-                <span id="active-char-name" class="active-char-name">👤 Tunde "234"</span>
-                <span id="active-char-perk" class="active-char-perk">⚡ +3% Speed • 💰 +5% Naira</span>
+        <!-- Solid High-Contrast Command Deck -->
+        <section class="lobby-deck" id="intro-cta-box" aria-label="Game Start Controls">
+          <!-- 1. Solid Role Toggle -->
+          <div class="role-toggle-bar lobby-role-bar" role="radiogroup" aria-label="Select Role">
+            <button type="button" id="btn-role-thief" class="role-btn active" data-role="thief" aria-pressed="true">
+              <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12.5" cy="4" r="1.8" fill="currentColor" stroke="none"/>
+                <path d="M5 11l3-2.5 3 1.5 2.5-2.5M9.5 10l-2 5.5M11.5 11.5l3 3.5"/>
+              </svg>
+              <span>PLAY AS THIEF</span>
+            </button>
+            <button type="button" id="btn-role-police" class="role-btn" data-role="police" aria-pressed="false">
+              <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 2.5L4 5v4.5c0 4 2.6 6.8 6 8 3.4-1.2 6-4 6-8V5l-6-2.5z"/>
+                <path d="M10 6.5v5M7.5 9h5"/>
+              </svg>
+              <span>PLAY AS POLICE</span>
+            </button>
+          </div>
+
+          <!-- 2. Compact 2-Column City & Character Switcher (replaces huge 9-city grid!) -->
+          <div class="lobby-loadout-row">
+            <button type="button" id="btn-open-cities-modal" class="loadout-btn" title="Switch City (9 Nigeria & Ghana Cities)">
+              <div class="loadout-btn-top">
+                <span class="loadout-label">CITY</span>
+                <span id="lobby-city-index" class="loadout-meta">1/9</span>
               </div>
-              <span class="active-char-cta">15 CHARS ▸</span>
+              <div class="loadout-btn-main">
+                <span id="lobby-city-flag" class="loadout-flag"></span>
+                <span id="lobby-city-name" class="loadout-value">Lagos</span>
+                <span class="loadout-chev" aria-hidden="true">▾</span>
+              </div>
+            </button>
+
+            <button type="button" id="active-char-pill" class="loadout-btn" title="Switch Character & Perks (15 Characters)">
+              <div class="loadout-btn-top">
+                <span class="loadout-label">CHARACTER</span>
+                <span id="active-char-perk" class="loadout-meta">+3% Spd</span>
+              </div>
+              <div class="loadout-btn-main">
+                <span id="active-char-name" class="loadout-value">Tunde "234"</span>
+                <span class="loadout-chev" aria-hidden="true">▾</span>
+              </div>
             </button>
           </div>
 
-          <!-- Unmistakable 9-City West Africa Destination Picker (All 9 visible at a glance!) -->
-          <div class="city-selector-wrap">
-            <div class="city-selector-header">
-              <span class="city-selector-label">🌍 9 CITIES (NIGERIA &amp; GHANA) — SWITCH</span>
-              <button type="button" id="btn-open-cities-modal" class="city-explore-btn">🗺️ EXPLORE ALL</button>
-            </div>
-            <div id="city-grid" class="city-grid" role="radiogroup" aria-label="Select West African City"></div>
-            <div id="city-active-desc" class="city-active-desc">
-              🌊 Wet Coastal Puddles • Eko Yellow Danfo • Suya
-            </div>
+          <!-- 3. Live Online & Live 1v1 Queue Pulse Bar -->
+          <div id="lobby-live-bar" class="lobby-live-bar" aria-live="polite">
+            <span class="live-pulse-group">
+              <span class="live-dot-pulse" aria-hidden="true"></span>
+              <strong id="lobby-online-text">1 Online</strong>
+            </span>
+            <span class="live-sep" aria-hidden="true">|</span>
+            <span id="lobby-queue-text" class="live-queue-text">0 in 1v1 Queue · Ready</span>
           </div>
 
-          <div class="play-cta-row">
-            <button id="btn-play" class="cta-btn">
-              <span id="btn-play-icon" class="cta-icon">💻</span>
-              <span id="btn-play-text" class="cta-text">SOLO • LAGOS</span>
+          <!-- 4. Bold Solid Primary Actions -->
+          <div class="play-cta-row lobby-cta-row">
+            <button id="btn-play" class="cta-btn lobby-play-solo">
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
+                <path d="M5 3.8v12.4a1 1 0 0 0 1.5.86l10.2-6.2a1 1 0 0 0 0-1.72L6.5 2.94A1 1 0 0 0 5 3.8z"/>
+              </svg>
+              <span id="btn-play-text" class="cta-text">PLAY SOLO</span>
             </button>
-            <button type="button" id="btn-find-1v1" class="cta-btn duel-btn">
-              <span class="cta-icon">⚔️</span>
-              <span class="cta-text">FIND 1v1</span>
+            <button type="button" id="btn-find-1v1" class="cta-btn duel-btn lobby-play-1v1">
+              <span class="cta-text">1v1 MATCH</span>
+              <span id="btn-1v1-queue-badge" class="cta-live-badge hidden">0</span>
             </button>
           </div>
-          <div class="best-row" id="start-best-row">
-            <span>BEST RUN: <strong id="start-best-dist">0m</strong></span>
-            <span>•</span>
-            <span>WALLET: <strong id="start-best-naira">₦0</strong></span>
-            <span id="start-arrests-sep" class="hidden">•</span>
-            <span id="start-arrests-wrap" class="hidden">ARRESTS: <strong id="start-arrests">0</strong></span>
-          </div>
-          <div class="controls-hint">
-            <span>⬅️ ➡️ Swipe / A D: Lanes</span>
-            <span>⬆️ Swipe / Space: Jump</span>
-            <span>⬇️ Swipe / S: Slide</span>
-          </div>
-        </div>
+
+          <!-- 5. Crisp Single-Row 4-Tab Bottom Navigation -->
+          <nav class="lobby-nav-dock" aria-label="Game Menu">
+            <button type="button" id="btn-open-chars" class="dock-btn">
+              <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="10" cy="6.5" r="3"/>
+                <path d="M4.2 16.5c.8-2.8 3-4.2 5.8-4.2s5 1.4 5.8 4.2"/>
+              </svg>
+              <span>Chars</span>
+            </button>
+            <button type="button" id="btn-open-shop" class="dock-btn">
+              <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4.5 7h11l-.9 9.5a1.2 1.2 0 0 1-1.2 1.1H6.6a1.2 1.2 0 0 1-1.2-1.1L4.5 7z"/>
+                <path d="M7.5 7V5.3a2.5 2.5 0 0 1 5 0V7"/>
+              </svg>
+              <span>Shop</span>
+            </button>
+            <button type="button" id="btn-open-casualties" class="dock-btn">
+              <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 3L2.8 16h14.4L10 3z"/>
+                <path d="M10 8.2v3.6M10 14.2h.01"/>
+              </svg>
+              <span>Chaos</span>
+              <span id="cas-badge" class="dock-badge hidden">!</span>
+            </button>
+            <button type="button" id="btn-open-lb" class="dock-btn dock-btn-gold">
+              <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 3.5h8v4.5a4 4 0 0 1-8 0V3.5z"/>
+                <path d="M6 5H3.5v1.8A2.2 2.2 0 0 0 5.7 9M14 5h2.5v1.8A2.2 2.2 0 0 1 14.3 9M10 12v4M7 16.5h6"/>
+              </svg>
+              <span>Ranks</span>
+            </button>
+          </nav>
+        </section>
       </div>
 
       <!-- New Player Unique Username Onboarding Modal -->
@@ -391,6 +438,13 @@
         <div class="modal-card">
           <h2>PAUSED</h2>
           <p class="modal-sub">Catch your breath before the police do.</p>
+          <div class="pause-controls-tip">
+            <span>Swipe / A D: Lanes</span>
+            <span>·</span>
+            <span>Swipe Up / Space: Jump</span>
+            <span>·</span>
+            <span>Swipe Down / S: Slide</span>
+          </div>
           <div class="modal-actions">
             <button id="btn-resume" class="cta-btn">RESUME RUN</button>
             <button id="btn-restart-pause" class="secondary-btn">RESTART</button>
@@ -427,6 +481,7 @@
           </div>
           <h2 id="queue-title">SEARCHING FOR POLICE...</h2>
           <p id="queue-sub" class="modal-sub">Matching opposite role on a shared Lagos track.</p>
+          <div id="queue-live-meta" class="queue-live-meta">1 Online · 0 Police · 0 Thief in queue</div>
           <div id="queue-error" class="form-error hidden"></div>
           <div class="modal-actions">
             <button type="button" id="btn-cancel-queue" class="secondary-btn">CANCEL SEARCH</button>

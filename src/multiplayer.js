@@ -115,6 +115,93 @@ export class MultiplayerClient {
     this.botInterval = null;
     this.resolveTimer = null;
     this.rematchPollTimer = null;
+
+    // Live Lobby Status Watch (online count + active 1v1 queue breakdown)
+    this.lobbyChannel = null;
+    this.lobbyPollTimer = null;
+    this.lobbyRefreshDebounce = null;
+    this.lobbyCallback = null;
+    this.lastLobbyStatus = {
+      onlineCount: 1,
+      queueTotal: 0,
+      queuePolice: 0,
+      queueThief: 0,
+      activeMatches: 0,
+    };
+  }
+
+  async fetchLobbyStatus() {
+    try {
+      const res = await callRpc('pt_get_lobby_status', {});
+      if (res?.ok) {
+        this.lastLobbyStatus = {
+          onlineCount: Math.max(1, Number(res.online_count || 1)),
+          queueTotal: Math.max(0, Number(res.queue_total || 0)),
+          queuePolice: Math.max(0, Number(res.queue_police || 0)),
+          queueThief: Math.max(0, Number(res.queue_thief || 0)),
+          activeMatches: Math.max(0, Number(res.active_matches || 0)),
+        };
+        this.lobbyCallback?.(this.lastLobbyStatus);
+      }
+      return this.lastLobbyStatus;
+    } catch {
+      return this.lastLobbyStatus;
+    }
+  }
+
+  startLobbyWatch(onStatus) {
+    this.lobbyCallback = onStatus;
+    this.fetchLobbyStatus();
+
+    if (!this.lobbyPollTimer) {
+      this.lobbyPollTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          this.fetchLobbyStatus();
+        }
+      }, 10000);
+    }
+
+    if (!this.lobbyChannel) {
+      try {
+        const rt = this._ensureRealtime();
+        const ch = rt.channel('pt_lobby:status', {
+          config: { broadcast: { self: false, ack: false } },
+        });
+        ch.on('broadcast', { event: 'queue_changed' }, () => {
+          if (this.lobbyRefreshDebounce) clearTimeout(this.lobbyRefreshDebounce);
+          this.lobbyRefreshDebounce = setTimeout(() => {
+            this.fetchLobbyStatus();
+          }, 300);
+        });
+        ch.subscribe();
+        this.lobbyChannel = ch;
+      } catch {
+        // Polling remains active cleanly
+      }
+    }
+  }
+
+  stopLobbyWatch() {
+    if (this.lobbyPollTimer) {
+      clearInterval(this.lobbyPollTimer);
+      this.lobbyPollTimer = null;
+    }
+    if (this.lobbyRefreshDebounce) {
+      clearTimeout(this.lobbyRefreshDebounce);
+      this.lobbyRefreshDebounce = null;
+    }
+  }
+
+  notifyLobbyQueueChanged() {
+    try {
+      if (this.lobbyChannel) {
+        this.lobbyChannel.send({
+          type: 'broadcast',
+          event: 'queue_changed',
+          payload: { ts: Date.now() },
+        });
+      }
+    } catch {}
   }
 
   _ensureRealtime() {
@@ -222,11 +309,14 @@ export class MultiplayerClient {
 
     if (res.matched) {
       this.queueActive = false;
+      this.notifyLobbyQueueChanged();
       await this._enterMatch(res);
       return { ok: true, matched: true };
     }
 
     this.queueId = res.queueId;
+    this.notifyLobbyQueueChanged();
+    this.fetchLobbyStatus();
 
     // Poll every 1.2s for a human opposite-role match
     this.queuePollTimer = setInterval(async () => {
@@ -275,7 +365,12 @@ export class MultiplayerClient {
         p_queue_id: qId,
         p_username: profile.username,
         p_session_token: profile.session_token,
-      }).catch(() => {});
+      })
+        .then(() => {
+          this.notifyLobbyQueueChanged();
+          this.fetchLobbyStatus();
+        })
+        .catch(() => {});
     }
   }
 

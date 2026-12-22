@@ -257,7 +257,7 @@ export class LagosRunnerGame {
       stencil: false,
     });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.25));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.NoToneMapping;
@@ -269,7 +269,7 @@ export class LagosRunnerGame {
     pmrem.dispose();
 
     // Third-Party HD 3D Post-Processing Pipeline (pmndrs/postprocessing):
-    // HDR HalfFloat + 4x Hardware MSAA + SMAA HIGH + Mipmap Bloom + ACES Filmic ToneMapping + HD Contrast!
+    // HDR HalfFloat + MSAA + SMAA HIGH + Mipmap Bloom + ACES Filmic ToneMapping + HD Contrast!
     const isSmallMobile = window.innerWidth < 640;
     this.composer = new EffectComposer(this.renderer, {
       frameBufferType: THREE.HalfFloatType,
@@ -277,7 +277,7 @@ export class LagosRunnerGame {
     });
     this.composer.addPass(new RenderPass(this.scene, this.camera));
 
-    const smaaEffect = new SMAAEffect({ preset: isSmallMobile ? SMAAPreset.MEDIUM : SMAAPreset.HIGH });
+    const smaaEffect = new SMAAEffect({ preset: SMAAPreset.HIGH });
     const bloomEffect = new BloomEffect({
       mipmapBlur: true,
       luminanceThreshold: 0.9,
@@ -323,6 +323,141 @@ export class LagosRunnerGame {
     this.policeSirenLight = new THREE.PointLight(0xff2222, 0, 14);
     this.policeSirenLight.position.set(0, 2.2, 3.2);
     this.scene.add(this.policeSirenLight);
+
+    // Solid HD Studio Lobby Stage (replaces noisy street behind Start Screen with crisp spotlight & pedestal!)
+    this._buildLobbyStudioStage();
+  }
+
+  _buildLobbyStudioStage() {
+    this.lobbyStage = new THREE.Group();
+
+    // Deep solid emerald-obsidian studio cyclorama dome (blocks noisy street signage cleanly on Start Screen!)
+    const studioUniforms = {
+      uTopColor: { value: new THREE.Color(0x07120d) },
+      uCenterColor: { value: new THREE.Color(0x123324) },
+      uBottomColor: { value: new THREE.Color(0x060d0a) },
+    };
+    this.lobbyStudioUniforms = studioUniforms;
+    const cyclorama = new THREE.Mesh(
+      new THREE.SphereGeometry(14, 32, 24),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+        uniforms: studioUniforms,
+        vertexShader: `
+          varying vec3 vDir;
+          void main() {
+            vDir = normalize(position);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uTopColor;
+          uniform vec3 uCenterColor;
+          uniform vec3 uBottomColor;
+          varying vec3 vDir;
+          void main() {
+            float y = vDir.y;
+            vec3 col = mix(uBottomColor, uCenterColor, smoothstep(-0.35, 0.14, y));
+            col = mix(col, uTopColor, smoothstep(0.16, 0.72, y));
+            float backSpot = pow(max(0.0, dot(normalize(vDir), normalize(vec3(0.0, 0.08, -1.0)))), 3.2);
+            col += uCenterColor * backSpot * 0.42;
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
+      })
+    );
+    cyclorama.position.set(0, 1.2, 0);
+    this.lobbyStage.add(cyclorama);
+
+    // Matte dark studio floor disc covering the street smoothly under the pedestal
+    const studioFloor = new THREE.Mesh(
+      new THREE.CircleGeometry(13.5, 48),
+      new THREE.MeshStandardMaterial({
+        color: 0x07110c,
+        roughness: 0.72,
+        metalness: 0.15,
+        fog: false,
+      })
+    );
+    studioFloor.rotation.x = -Math.PI / 2;
+    studioFloor.position.y = 0.008;
+    studioFloor.receiveShadow = true;
+    this.lobbyStage.add(studioFloor);
+
+    // Elevated HD character turntable pedestal
+    const pedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.48, 1.66, 0.14, 48),
+      new THREE.MeshStandardMaterial({
+        color: 0x0e2018,
+        roughness: 0.28,
+        metalness: 0.62,
+        fog: false,
+      })
+    );
+    pedestal.position.y = -0.05;
+    pedestal.receiveShadow = true;
+    this.lobbyStage.add(pedestal);
+
+    // Crisp illuminated rim ring on pedestal (emerald for Thief, royal blue for Police!)
+    this.lobbyRingMat = new THREE.MeshBasicMaterial({
+      color: 0x19e07e,
+      transparent: true,
+      opacity: 0.85,
+      fog: false,
+    });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.44, 1.54, 64), this.lobbyRingMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.024;
+    this.lobbyStage.add(ring);
+
+    // Dedicated crisp HD studio key + rim lights (only active when lobbyStage is visible!)
+    this.lobbyKeyLight = new THREE.PointLight(0xfff4e0, 2.8, 14);
+    this.lobbyKeyLight.position.set(1.6, 3.1, 3.2);
+    this.lobbyStage.add(this.lobbyKeyLight);
+
+    this.lobbyRimLight = new THREE.PointLight(0x19e07e, 3.4, 12);
+    this.lobbyRimLight.position.set(-1.7, 2.4, -2.0);
+    this.lobbyStage.add(this.lobbyRimLight);
+
+    this.scene.add(this.lobbyStage);
+    this._setLobbyStageActive(true);
+  }
+
+  _setLobbyStageActive(active) {
+    if (!this.lobbyStage) return;
+    const isLobby = Boolean(active);
+    this.lobbyStage.visible = isLobby;
+    if (this.skyDome) this.skyDome.visible = !isLobby;
+    if (this.roadMesh) this.roadMesh.visible = !isLobby;
+    if (this.landmarkMesh) this.landmarkMesh.visible = !isLobby;
+    if (this.cityAtmoPoints) this.cityAtmoPoints.visible = !isLobby;
+    if (this.curbMeshes) this.curbMeshes.forEach((m) => (m.visible = !isLobby));
+    if (this.sidewalkMeshes) this.sidewalkMeshes.forEach((m) => (m.visible = !isLobby));
+    if (this.scenery) this.scenery.forEach((m) => (m.visible = !isLobby));
+    if (this.gantries) this.gantries.forEach((m) => (m.visible = !isLobby));
+    if (this.roadPuddles) this.roadPuddles.forEach((p) => { if (p.mesh) p.mesh.visible = !isLobby; });
+
+    if (isLobby) {
+      const isPolice = this.role === 'police';
+      if (this.lobbyRingMat) this.lobbyRingMat.color.setHex(isPolice ? 0x3b82f6 : 0x19e07e);
+      if (this.lobbyRimLight) this.lobbyRimLight.color.setHex(isPolice ? 0x38bdf8 : 0x19e07e);
+      if (this.lobbyStudioUniforms) {
+        this.lobbyStudioUniforms.uTopColor.value.setHex(isPolice ? 0x060e19 : 0x06120c);
+        this.lobbyStudioUniforms.uCenterColor.value.setHex(isPolice ? 0x112b4d : 0x133827);
+        this.lobbyStudioUniforms.uBottomColor.value.setHex(0x060e0a);
+      }
+      if (this.scene.fog) {
+        this.scene.fog.near = 90;
+        this.scene.fog.far = 220;
+      }
+    } else if (this.scene.fog) {
+      const fogNear = this.city?.fogNear ?? 32;
+      const fogFar = this.city?.fogFar ?? 138;
+      this.scene.fog.near = fogNear;
+      this.scene.fog.far = fogFar;
+    }
   }
 
   _activePlayerRig() {
@@ -377,6 +512,7 @@ export class LagosRunnerGame {
     }
     if (this.state === 'IDLE') {
       this._mountRoleActors();
+      this._setLobbyStageActive(true);
     } else {
       this.returnToMenu();
     }
@@ -520,6 +656,7 @@ export class LagosRunnerGame {
     road.rotation.x = -Math.PI / 2;
     road.position.z = -90;
     road.receiveShadow = true;
+    this.roadMesh = road;
     this.scene.add(road);
 
     // City-Specific Curbs & Sidewalks (updated dynamically when switching cities!)
@@ -666,6 +803,7 @@ export class LagosRunnerGame {
 
     this.ui.setZone(this.city.zones[0]);
     if (this.ui.setCityHUD) this.ui.setCityHUD(this.city);
+    if (this.state === 'IDLE') this._setLobbyStageActive(true);
   }
 
   /**
@@ -690,8 +828,9 @@ export class LagosRunnerGame {
     this.thief.laptop.position.set(0, 1.25, 0.44);
     this.thief.laptop.rotation.set(0, 0, 0);
     this.thief.laptop.scale.setScalar(1);
-    this.camera.position.set(1.45, 2.0, 3.15);
-    this.camera.lookAt(0, 1.38, 0);
+    this.camera.position.set(0.45, 1.55, 3.6);
+    this.camera.lookAt(0, 0.72, 0);
+    this._setLobbyStageActive(true);
     if (this.ui.showStartMenu) this.ui.showStartMenu();
   }
 
@@ -860,6 +999,7 @@ export class LagosRunnerGame {
       this.police.root.position.set(0, 0, this.policeDist);
     }
 
+    this._setLobbyStageActive(false);
     this.camera.position.set(0, 5.4, 8.7);
     this.camera.lookAt(0, 1.35, -9.5);
     this.state = 'COUNTDOWN';
@@ -956,6 +1096,7 @@ export class LagosRunnerGame {
     this.matchInfo = null;
     this.seededRng = null;
     this.setGaragePreview(false);
+    this._setLobbyStageActive(false);
     this.sfx.unlock();
     this.state = 'INTRO';
     this.introTimer = 0;
@@ -970,6 +1111,7 @@ export class LagosRunnerGame {
     this.seededRng = null;
     this.sfx.unlock();
     this._resetRunState();
+    this._setLobbyStageActive(false);
     this.state = 'PLAYING';
     this._mountRoleActors();
     this.thief.root.rotation.y = Math.PI;
@@ -3803,20 +3945,14 @@ export class LagosRunnerGame {
 
     if (this.state === 'IDLE') {
       const t = this.elapsed * 2;
-      this.skyDome.userData.uniforms.uTime.value = this.elapsed;
-      if (this.cityAtmoPoints && this.city.atmosphere) {
-        const pos = this.cityAtmoPoints.geometry.attributes.position.array;
-        const vx = (this.city.atmosphere.speedX || 1.6) * 0.6;
-        for (let i = 0; i < pos.length; i += 3) {
-          pos[i] += vx * dt;
-          if (pos[i] > 13) pos[i] = -13;
-        }
-        this.cityAtmoPoints.geometry.attributes.position.needsUpdate = true;
-      }
+      const isPortrait = this.camera.aspect < 0.75;
       if (this.previewVehicleMode) {
         this.vehicleMeshes.gle.rotation.y += dt * 0.55;
-        this.camera.position.lerp(new THREE.Vector3(2.8, 2.25, 4.7), dt * 4);
-        this.camera.lookAt(0, 0.95, 0);
+        const targetPos = isPortrait
+          ? new THREE.Vector3(2.8, 2.05, 5.45)
+          : new THREE.Vector3(2.8, 2.25, 4.7);
+        this.camera.position.lerp(targetPos, dt * 4);
+        this.camera.lookAt(0, isPortrait ? 0.35 : 0.95, 0);
       } else {
         if (this.police.root.visible) {
           this.police.bodyPivot.position.y = Math.sin(t) * 0.03;
@@ -3827,8 +3963,12 @@ export class LagosRunnerGame {
           this.thief.rightArm.shoulder.rotation.x = -0.78 + Math.sin(t * 3) * 0.06;
           this.thief.leftArm.shoulder.rotation.x = -0.78;
         }
-        this.camera.position.lerp(new THREE.Vector3(Math.sin(t * 0.4) * 0.55 + 1.3, 2.0, 3.15), dt * 4);
-        this.camera.lookAt(0, 1.38, 0.15);
+        // Frame the HD character cleanly inside the open spotlight window BETWEEN the logo & bottom command deck!
+        const targetCam = isPortrait
+          ? new THREE.Vector3(Math.sin(t * 0.35) * 0.32 + 0.3, 1.62, 4.18)
+          : new THREE.Vector3(Math.sin(t * 0.35) * 0.42 + 0.65, 1.78, 3.65);
+        this.camera.position.lerp(targetCam, dt * 4);
+        this.camera.lookAt(0, isPortrait ? 0.86 : 1.05, 0);
       }
     } else if (this.state === 'INTRO') {
       this._updateIntro(dt);
