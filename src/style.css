@@ -2482,3 +2482,192 @@ body,
   color: rgba(255, 255, 255, 0.78);
   margin-bottom: 10px;
 }
+
+/* ==================== COUNTRY FLAGS & FLAG PICKER ==================== */
+.country-flag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: -0.14em;
+  margin-right: 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28), 0 1px 3px rgba(0, 0, 0, 0.45);
+  line-height: 0;
+  flex-shrink: 0;
+}
+
+.country-flag svg {
+  display: block;
+  width: 18px;
+  height: 12px;
+}
+
+.country-flag.flag-sm svg {
+  width: 15px;
+  height: 10px;
+}
+
+.country-flag.flag-lg svg {
+  width: 24px;
+  height: 16px;
+}
+
+.country-flag-code {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 4px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  line-height: 1.2;
+}
+
+.flag-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  padding: 3px 4px;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+
+.flag-pill-btn .country-flag {
+  margin-right: 0;
+}
+
+.flag-pill-btn:hover {
+  border-color: var(--ng-gold);
+  transform: scale(1.06);
+}
+
+.auth-country-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.auth-flag-preview {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  flex-shrink: 0;
+}
+
+.auth-flag-preview .country-flag {
+  margin-right: 0;
+}
+
+.country-select {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+  background-color: #102018;
+  color: #fff;
+}
+
+.country-select option {
+  background-color: #0e1c15;
+  color: #fff;
+}
+
+.country-modal-card {
+  width: min(470px, 95vw);
+}
+
+.country-modal-sub {
+  margin: -4px 0 12px;
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.country-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  max-height: 55vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.country-option-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f0fdf4;
+  font-family: 'Outfit', sans-serif;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.country-option-card:hover {
+  border-color: rgba(255, 209, 59, 0.55);
+  background: rgba(255, 209, 59, 0.1);
+}
+
+.country-option-card.active {
+  border-color: var(--ng-green-bright);
+  background: rgba(25, 224, 126, 0.16);
+  color: #fff;
+}
+
+.country-option-card .country-flag {
+  margin-right: 0;
+}
+
+.country-option-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.queue-player-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.duel-player-name {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 130px;
+}
+
+.rival-name {
+  display: inline-flex;
+  align-items: center;
+}
+
+.countdown-matchup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}

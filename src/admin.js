@@ -1,5 +1,6 @@
 import './admin.css';
 import { getCityConfig } from './cities.js';
+import { renderFlagHtml, getCountryName } from './countries.js';
 
 const SUPABASE_URL =
   import.meta.env.VITE_SUPABASE_URL || 'https://cgenmautiemempnkrrrf.supabase.co';
@@ -153,7 +154,7 @@ function getFilteredSortedPlayers() {
     if (activeFilter === 'secured' && !p.has_password) return false;
 
     if (q) {
-      const hay = `${p.username} ${p.last_city || ''} ${p.last_device || ''} ${p.last_timezone || ''} ${p.last_referrer || ''}`.toLowerCase();
+      const hay = `${p.username} ${p.country_code || ''} ${getCountryName(p.country_code || 'NG')} ${p.last_city || ''} ${p.last_device || ''} ${p.last_timezone || ''} ${p.last_referrer || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -195,7 +196,7 @@ function renderPlayersTable() {
           <td>
             <div class="player-cell">
               <span class="status-dot ${p.is_online ? 'online' : 'offline'}"></span>
-              <span>@${escapeHtml(p.username)}${p.has_password ? ' 🔒' : ''}</span>
+              <span>${renderFlagHtml(p.country_code || 'NG')}@${escapeHtml(p.username)}${p.has_password ? ' 🔒' : ''}</span>
             </div>
           </td>
           <td>${statusBadge}</td>
@@ -484,7 +485,7 @@ function renderSessionsTable(sessions) {
         <td>
           <div class="player-cell">
             <span class="status-dot ${s.is_online ? 'online' : 'offline'}"></span>
-            <span>${s.is_registered ? '@' : ''}${escapeHtml(s.username)}</span>
+            <span>${s.country_code ? renderFlagHtml(s.country_code) : ''}${s.is_registered ? '@' : ''}${escapeHtml(s.username)}</span>
           </div>
         </td>
         <td>
@@ -531,7 +532,7 @@ function renderRunsTable(runs) {
           <strong>${formatRelativeTime(r.created_at)}</strong>
           <span class="sub-line">${formatExactTime(r.created_at)}</span>
         </td>
-        <td><strong>@${escapeHtml(r.username)}</strong></td>
+        <td><strong>${renderFlagHtml(r.country_code || 'NG')}@${escapeHtml(r.username)}</strong></td>
         <td>${escapeHtml(formatCityLabel(r.city))}</td>
         <td><strong>${Number(r.distance || 0).toLocaleString()}m</strong></td>
         <td><span class="naira-val">₦${Number(r.naira || 0).toLocaleString()}</span></td>
@@ -571,7 +572,7 @@ async function openPlayerDrawer(playerId) {
 
     const p = res.player;
     const c = p.casualties || {};
-    el('drawer-username').textContent = `@${p.username}${p.has_password ? ' 🔒' : ''}`;
+    el('drawer-username').innerHTML = `${renderFlagHtml(p.country_code || 'NG')}@${escapeHtml(p.username)}${p.has_password ? ' 🔒' : ''}`;
     el('drawer-subtitle').textContent = `${p.is_online ? '🟢 Online now' : `Last online ${formatRelativeTime(p.last_seen_at)}`} • Joined ${formatExactTime(p.created_at)}`;
 
     const runsRows =
@@ -690,6 +691,7 @@ function exportPlayersCSV() {
   if (!rows.length) return;
   const headers = [
     'username',
+    'country_code',
     'status',
     'secured',
     'last_seen_at',
@@ -715,6 +717,7 @@ function exportPlayersCSV() {
     ...rows.map((p) =>
       [
         p.username,
+        p.country_code || 'NG',
         p.is_online ? 'ONLINE' : p.is_returning ? 'RETURNING' : 'NEW',
         p.has_password ? 'YES' : 'NO',
         p.last_seen_at,

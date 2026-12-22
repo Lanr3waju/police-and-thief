@@ -137,6 +137,7 @@
           <div class="top-player-bar">
             <div id="player-pill" class="player-pill hidden">
               <span class="player-dot"></span>
+              <button type="button" id="btn-player-flag" class="flag-pill-btn" title="Change Country Flag" aria-label="Change Country Flag"></button>
               <span id="player-pill-name">@runner</span>
               <button id="btn-switch-user" class="mini-link" title="Switch Player">Switch</button>
             </div>
@@ -245,6 +246,10 @@
               autocomplete="username"
               required
             />
+            <div id="country-select-wrap" class="auth-country-row">
+              <span id="auth-flag-preview" class="auth-flag-preview"></span>
+              <select id="input-country" class="text-input country-select" aria-label="Select your country"></select>
+            </div>
             <input
               id="input-login-password"
               type="password"
@@ -394,10 +399,28 @@
         </div>
       </div>
 
+      <!-- Country Flag Picker Modal (Quick 1-Tap Flag Switch for Healthy Rivalry!) -->
+      <div id="country-modal" class="modal-overlay hidden">
+        <div class="modal-card lb-card country-modal-card">
+          <div class="lb-modal-header">
+            <div>
+              <div class="lagos-chip">🏁 REPRESENT YOUR COUNTRY</div>
+              <h2>CHOOSE YOUR FLAG</h2>
+            </div>
+            <button type="button" id="btn-close-country" class="icon-btn" aria-label="Close">✕</button>
+          </div>
+          <p class="modal-sub country-modal-sub">
+            Your flag appears next to your name on the global leaderboard, queue, and 1v1 matches.
+          </p>
+          <div id="country-picker-grid" class="country-picker-grid"></div>
+        </div>
+      </div>
+
       <!-- 1v1 Role-Locked Matchmaking Queue Modal -->
       <div id="queue-modal" class="modal-overlay hidden">
         <div class="modal-card queue-card">
           <div id="queue-role-chip" class="lagos-chip">🏃 QUEUING AS THIEF</div>
+          <div id="queue-player-badge" class="queue-player-badge"></div>
           <div class="queue-radar">
             <span class="queue-ring"></span>
             <span id="queue-countdown" class="queue-timer">12s</span>

@@ -892,3 +892,22 @@ body {
   color: var(--muted);
   margin-bottom: 8px;
 }
+
+.country-flag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: -0.14em;
+  margin-right: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.24);
+  line-height: 0;
+  flex-shrink: 0;
+}
+
+.country-flag svg {
+  display: block;
+  width: 18px;
+  height: 12px;
+}

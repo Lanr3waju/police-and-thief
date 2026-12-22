@@ -1,5 +1,6 @@
 import { RealtimeClient } from '@supabase/realtime-js';
 import { createSeededRng } from './prng.js';
+import { normalizeCountryCode } from './countries.js';
 
 const SUPABASE_URL =
   import.meta.env.VITE_SUPABASE_URL || 'https://cgenmautiemempnkrrrf.supabase.co';
@@ -19,27 +20,35 @@ export const QUICK_CALLOUTS = [
   { id: 'gg', icon: '🤝', label: 'GG!', text: 'GG!', short: 'GG!' },
 ];
 
-const REALISTIC_RIVAL_NAMES = [
-  'EkoRunner99',
-  'SuyaKing_234',
-  'AccraFlash',
-  'IkejaDrift',
-  'WusePatrol',
-  'OdogwuX',
-  'LekkiGhost',
-  'KumasiSpeed',
-  'PHRunner01',
-  'BeninBronze',
-  'ZumaExpress',
-  'YabaBolt',
-  'AbujaSiren',
-  'TemaVibes',
-  'GidiChaser',
-  'NaijaSprint',
-  'OshodiAce',
-  'KanoDust',
-  'EnuguHills',
-  'OsuNight',
+const REALISTIC_RIVALS = [
+  { username: 'EkoRunner99', countryCode: 'NG' },
+  { username: 'SuyaKing_234', countryCode: 'NG' },
+  { username: 'AccraFlash', countryCode: 'GH' },
+  { username: 'IkejaDrift', countryCode: 'NG' },
+  { username: 'WusePatrol', countryCode: 'NG' },
+  { username: 'OdogwuX', countryCode: 'NG' },
+  { username: 'LekkiGhost', countryCode: 'NG' },
+  { username: 'KumasiSpeed', countryCode: 'GH' },
+  { username: 'PHRunner01', countryCode: 'NG' },
+  { username: 'BeninBronze', countryCode: 'NG' },
+  { username: 'ZumaExpress', countryCode: 'NG' },
+  { username: 'YabaBolt', countryCode: 'NG' },
+  { username: 'AbujaSiren', countryCode: 'NG' },
+  { username: 'TemaVibes', countryCode: 'GH' },
+  { username: 'GidiChaser', countryCode: 'NG' },
+  { username: 'NaijaSprint', countryCode: 'NG' },
+  { username: 'OshodiAce', countryCode: 'NG' },
+  { username: 'KanoDust', countryCode: 'NG' },
+  { username: 'EnuguHills', countryCode: 'NG' },
+  { username: 'OsuNight', countryCode: 'GH' },
+  { username: 'PeckhamSprint', countryCode: 'GB' },
+  { username: 'JoburgTurbo', countryCode: 'ZA' },
+  { username: 'NairobiDash', countryCode: 'KE' },
+  { username: 'HoustonNaija', countryCode: 'US' },
+  { username: 'TorontoDrift', countryCode: 'CA' },
+  { username: 'DoualaBlitz', countryCode: 'CM' },
+  { username: 'AbidjanJet', countryCode: 'CI' },
+  { username: 'DakarRunner', countryCode: 'SN' },
 ];
 
 const PROFANITY_RE = /\b(fuck|shit|bitch|asshole|bastard|cunt|dick|pussy|slut|whore|nigg\w*|fagg\w*|retard)\b/gi;
@@ -157,13 +166,13 @@ export class MultiplayerClient {
 
   _pickRealisticBot(myUsername, oppRole) {
     const myLower = (myUsername || '').toLowerCase();
-    const pool = REALISTIC_RIVAL_NAMES.filter((n) => n.toLowerCase() !== myLower);
-    const username = pool[Math.floor(Math.random() * pool.length)] || 'EkoRunner99';
+    const pool = REALISTIC_RIVALS.filter((r) => r.username.toLowerCase() !== myLower);
+    const pick = pool[Math.floor(Math.random() * pool.length)] || { username: 'EkoRunner99', countryCode: 'NG' };
     const thiefChars = ['tunde_234', 'masked_9', 'black_star_7', 'vibe_kid', 'afro_queen', 'alhaji_boss'];
     const policeChars = ['officer_musa', 'inspector_tobi', 'madam_ngozi', 'sgt_kwame', 'commander_bello'];
     const chars = oppRole === 'police' ? policeChars : thiefChars;
     const charId = chars[Math.floor(Math.random() * chars.length)];
-    return { username, charId };
+    return { username: pick.username, countryCode: pick.countryCode, charId };
   }
 
   /**
@@ -285,6 +294,7 @@ export class MultiplayerClient {
         p_char_id: this.queueCharId,
         p_bot_name: bot.username,
         p_bot_char: bot.charId,
+        p_bot_country: bot.countryCode,
       });
       if (res?.ok && res.matched) {
         await this._enterMatch(res);
@@ -306,9 +316,11 @@ export class MultiplayerClient {
       startAt: now + 3200,
       serverNow: now,
       myRole: this.queueRole,
+      myCountry: normalizeCountryCode(profile.country_code || 'NG'),
       isBot: true,
       opponent: {
         username: bot.username,
+        countryCode: bot.countryCode,
         role: oppRole,
         charId: bot.charId,
         isBot: true,
@@ -325,6 +337,15 @@ export class MultiplayerClient {
     const serverOffsetMs = serverNow - Date.now();
     const localStartAt = Number(payload.startAt) - serverOffsetMs;
 
+    const profile = this.getProfile();
+    const myCountry = normalizeCountryCode(payload.myCountry || profile?.country_code || 'NG');
+    const opp = payload.opponent
+      ? {
+          ...payload.opponent,
+          countryCode: normalizeCountryCode(payload.opponent.countryCode || 'NG'),
+        }
+      : { username: 'Rival', countryCode: 'NG', role: payload.myRole === 'police' ? 'thief' : 'police' };
+
     this.match = {
       roomId: payload.roomId,
       seed: Number(payload.seed),
@@ -333,9 +354,10 @@ export class MultiplayerClient {
       serverStartAt: Number(payload.startAt),
       serverOffsetMs,
       myRole: payload.myRole,
+      myCountry,
       isBot: Boolean(payload.isBot),
       matchMode: payload.isBot ? '1v1_bot' : '1v1_human',
-      opponent: payload.opponent,
+      opponent: opp,
     };
     this.matchActive = true;
     this.matchFinished = false;
@@ -388,6 +410,7 @@ export class MultiplayerClient {
           id: payload.id,
           senderRole: payload.senderRole,
           senderName: this.match.opponent?.username || 'Rival',
+          senderCountry: normalizeCountryCode(payload.senderCountry || this.match.opponent?.countryCode || 'NG'),
           isSelf: false,
         });
       });
@@ -400,6 +423,7 @@ export class MultiplayerClient {
           text: clean,
           senderRole: payload.senderRole,
           senderName: this.match.opponent?.username || 'Rival',
+          senderCountry: normalizeCountryCode(payload.senderCountry || this.match.opponent?.countryCode || 'NG'),
           isSelf: false,
         });
       });
@@ -516,6 +540,7 @@ export class MultiplayerClient {
           id: cid,
           senderRole: oppRole,
           senderName: this.match.opponent?.username || 'Rival',
+          senderCountry: normalizeCountryCode(this.match.opponent?.countryCode || 'NG'),
           isSelf: false,
         });
       }
@@ -570,21 +595,24 @@ export class MultiplayerClient {
     if (!item) return { ok: false };
 
     this.lastCalloutSentAt = now;
+    const profile = this.getProfile();
+    const myCc = normalizeCountryCode(this.match.myCountry || profile?.country_code || 'NG');
     const payload = {
       type: 'callout',
       id: item.id,
       senderRole: this.match.myRole,
+      senderCountry: myCc,
     };
 
     if (!this.match.isBot && this.channel) {
       this.channel.send({ type: 'broadcast', event: 'callout', payload });
     }
 
-    const profile = this.getProfile();
     this.cb.onCallout?.({
       id: item.id,
       senderRole: this.match.myRole,
       senderName: profile?.username || 'You',
+      senderCountry: myCc,
       isSelf: true,
     });
     return { ok: true, cooldownMs: CALLOUT_COOLDOWN_MS };
@@ -604,16 +632,18 @@ export class MultiplayerClient {
     if (!text) return { ok: false, error: 'Enter a message.' };
 
     this.lastChatSentAt = now;
-    const payload = { text, senderRole: this.match.myRole };
+    const profile = this.getProfile();
+    const myCc = normalizeCountryCode(this.match.myCountry || profile?.country_code || 'NG');
+    const payload = { text, senderRole: this.match.myRole, senderCountry: myCc };
     if (!this.match.isBot && this.channel) {
       this.channel.send({ type: 'broadcast', event: 'chat_msg', payload });
     }
 
-    const profile = this.getProfile();
     this.cb.onChatMessage?.({
       text,
       senderRole: this.match.myRole,
       senderName: profile?.username || 'You',
+      senderCountry: myCc,
       isSelf: true,
     });
     return { ok: true };
@@ -775,6 +805,7 @@ export class MultiplayerClient {
       ...endPayload,
       outcome,
       myRole,
+      myCountry: this.match.myCountry,
       matchMode: this.match.matchMode,
       isBot: this.match.isBot,
       roomId: this.match.roomId,

@@ -1,3 +1,5 @@
+import { detectCountryCode, normalizeCountryCode } from './countries.js';
+
 const SUPABASE_URL =
   import.meta.env.VITE_SUPABASE_URL || 'https://cgenmautiemempnkrrrf.supabase.co';
 const SUPABASE_KEY =
@@ -54,15 +56,24 @@ export class LeaderboardClient {
     return Boolean(this.profile && this.profile.username && this.profile.session_token);
   }
 
+  getCountryCode() {
+    return normalizeCountryCode(this.profile?.country_code || detectCountryCode());
+  }
+
   signOut() {
     this._saveProfile(null);
   }
 
-  async register(username) {
-    const res = await callRpc('pt_register_player', { p_username: username });
+  async register(username, countryCode = null) {
+    const cc = normalizeCountryCode(countryCode || detectCountryCode());
+    const res = await callRpc('pt_register_player', {
+      p_username: username,
+      p_country_code: cc,
+    });
     if (res.ok) {
       this._saveProfile({
         username: res.username,
+        country_code: normalizeCountryCode(res.country_code || cc),
         session_token: res.session_token,
         has_password: Boolean(res.has_password),
         best_distance: res.best_distance || 0,
@@ -82,6 +93,7 @@ export class LeaderboardClient {
     if (res.ok) {
       this._saveProfile({
         username: res.username,
+        country_code: normalizeCountryCode(res.country_code || detectCountryCode()),
         session_token: res.session_token,
         has_password: true,
         best_distance: res.best_distance || 0,
@@ -91,6 +103,26 @@ export class LeaderboardClient {
       });
     }
     return res;
+  }
+
+  async updateCountry(countryCode) {
+    const cc = normalizeCountryCode(countryCode);
+    if (!this.hasProfile()) return { ok: false, error: 'No active player profile.' };
+    // Optimistically update locally immediately so UI feels instant
+    this._saveProfile({ ...this.profile, country_code: cc });
+    try {
+      const res = await callRpc('pt_update_country', {
+        p_username: this.profile.username,
+        p_session_token: this.profile.session_token,
+        p_country_code: cc,
+      });
+      if (res.ok && res.country_code) {
+        this._saveProfile({ ...this.profile, country_code: normalizeCountryCode(res.country_code) });
+      }
+      return res;
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
   }
 
   async setPassword(password) {
@@ -132,6 +164,7 @@ export class LeaderboardClient {
       if (res.ok) {
         this._saveProfile({
           ...this.profile,
+          country_code: normalizeCountryCode(res.country_code || this.profile.country_code || detectCountryCode()),
           has_password: Boolean(res.has_password),
           best_distance: res.best_distance,
           best_naira: res.best_naira,

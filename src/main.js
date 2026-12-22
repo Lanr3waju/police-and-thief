@@ -19,6 +19,14 @@ import {
   QUICK_CALLOUTS,
   CALLOUT_COOLDOWN_MS,
 } from './multiplayer.js';
+import {
+  COUNTRIES,
+  detectCountryCode,
+  normalizeCountryCode,
+  getCountryName,
+  renderFlagHtml,
+  buildCountryOptionsHtml,
+} from './countries.js';
 
 // Initialize Vercel Web Analytics (tracks visitors, pageviews, referrals, countries & devices)
 inject();
@@ -44,6 +52,11 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function flaggedNameHtml(username, countryCode, { at = true, suffix = '', flagClass = '' } = {}) {
+  const flag = renderFlagHtml(countryCode || 'NG', flagClass);
+  return `${flag}${at ? '@' : ''}${escapeHtml(username || 'Player')}${suffix}`;
 }
 
 function updateWalletUI() {
@@ -131,6 +144,12 @@ function updatePlayerBadge() {
   const pill = el('player-pill');
   if (lb.hasProfile()) {
     const lock = lb.profile.has_password ? ' 🔒' : '';
+    const cc = lb.getCountryCode();
+    const flagBtn = el('btn-player-flag');
+    if (flagBtn) {
+      flagBtn.innerHTML = renderFlagHtml(cc);
+      flagBtn.title = `${getCountryName(cc)} — tap to change country flag`;
+    }
     el('player-pill-name').textContent = `@${lb.profile.username}${lock}`;
     pill.classList.remove('hidden');
     el('start-best-dist').textContent = `${lb.profile.best_distance || 0}m`;
@@ -138,6 +157,44 @@ function updatePlayerBadge() {
     pill.classList.add('hidden');
   }
   updateWalletUI();
+}
+
+function initAuthCountrySelect() {
+  const sel = el('input-country');
+  const prev = el('auth-flag-preview');
+  if (!sel) return;
+  const detected = lb.profile?.country_code ? lb.getCountryCode() : detectCountryCode();
+  sel.innerHTML = buildCountryOptionsHtml(detected);
+  sel.value = detected;
+  if (prev) prev.innerHTML = renderFlagHtml(detected, 'flag-lg');
+}
+
+function openCountryPickerModal() {
+  if (!lb.hasProfile()) {
+    openUsernameModal('register');
+    return;
+  }
+  const grid = el('country-picker-grid');
+  const currentCc = lb.getCountryCode();
+  if (grid) {
+    grid.innerHTML = COUNTRIES.map(
+      (c) => `
+        <button type="button" class="country-option-card ${c.code === currentCc ? 'active' : ''}" data-cc="${c.code}">
+          ${renderFlagHtml(c.code, 'flag-lg')}
+          <span class="country-option-name">${escapeHtml(c.name)}</span>
+        </button>
+      `
+    ).join('');
+    grid.querySelectorAll('.country-option-card').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const chosen = normalizeCountryCode(btn.getAttribute('data-cc'));
+        el('country-modal')?.classList.add('hidden');
+        await lb.updateCountry(chosen);
+        updatePlayerBadge();
+      });
+    });
+  }
+  el('country-modal')?.classList.remove('hidden');
 }
 
 function setAuthMode(mode, prefillUser = '') {
@@ -148,6 +205,7 @@ function setAuthMode(mode, prefillUser = '') {
   if (mode === 'login') {
     el('auth-title').textContent = 'SIGN IN';
     el('auth-sub').textContent = 'Enter your username and password to restore your Lagos profile.';
+    el('country-select-wrap')?.classList.add('hidden');
     el('input-login-password').classList.remove('hidden');
     el('input-login-password').required = true;
     el('btn-auth-submit').textContent = 'SIGN IN';
@@ -155,7 +213,9 @@ function setAuthMode(mode, prefillUser = '') {
   } else {
     el('auth-title').textContent = 'CHOOSE YOUR TAG';
     el('auth-sub').textContent =
-      'Pick a unique username to track your distance & Naira globally.';
+      'Pick a unique username & country flag to track your distance globally.';
+    el('country-select-wrap')?.classList.remove('hidden');
+    initAuthCountrySelect();
     el('input-login-password').classList.add('hidden');
     el('input-login-password').required = false;
     el('input-login-password').value = '';
@@ -190,8 +250,12 @@ async function openFullLeaderboard() {
   }
 
   if (data.me) {
+    if (lb.hasProfile() && data.me.country_code && !lb.profile.country_code) {
+      lb._saveProfile({ ...lb.profile, country_code: normalizeCountryCode(data.me.country_code) });
+      updatePlayerBadge();
+    }
     myBanner.innerHTML = `
-      <span>YOU: <strong>#${data.me.rank}</strong> of ${data.total_players} (@${escapeHtml(data.me.username)})</span>
+      <span>YOU: <strong>#${data.me.rank}</strong> of ${data.total_players} (${flaggedNameHtml(data.me.username, data.me.country_code, { flagClass: 'flag-sm' })})</span>
       <span>${data.me.best_distance}m • ₦${Number(data.me.best_naira).toLocaleString()}</span>
     `;
     myBanner.classList.remove('hidden');
@@ -212,7 +276,7 @@ async function openFullLeaderboard() {
       return `
         <tr class="${isMe ? 'is-me' : ''}">
           <td class="lb-rank-col">${medal}</td>
-          <td>${escapeHtml(row.username)}${lock}</td>
+          <td>${flaggedNameHtml(row.username, row.country_code, { at: false, suffix: lock })}</td>
           <td class="lb-dist-col">${row.best_distance}m</td>
           <td class="lb-naira-col">₦${Number(row.best_naira).toLocaleString()}</td>
         </tr>
@@ -241,7 +305,7 @@ function renderGameOverLeaderboard(data) {
         <div class="go-lb-row ${isMe ? 'is-me' : ''}">
           <div class="go-lb-left">
             <span class="lb-rank-col">${medal}</span>
-            <span>${escapeHtml(row.username)}${isMe ? ' (YOU)' : ''}</span>
+            <span>${flaggedNameHtml(row.username, row.country_code, { at: false, suffix: isMe ? ' (YOU)' : '', flagClass: 'flag-sm' })}</span>
           </div>
           <div class="go-lb-right">
             <span>${row.best_distance}m</span>
@@ -322,7 +386,13 @@ const ui = {
       const opp = opts.matchInfo.opponent || {};
       const oppIcon = opp.role === 'police' ? '👮' : '🏃';
       if (el('rival-role-icon')) el('rival-role-icon').textContent = oppIcon;
-      if (el('rival-name')) el('rival-name').textContent = `@${opp.username || 'Rival'}`;
+      if (el('rival-name')) {
+        el('rival-name').innerHTML = flaggedNameHtml(
+          opp.username || 'Rival',
+          opp.countryCode || 'NG',
+          { flagClass: 'flag-sm' }
+        );
+      }
       if (el('rival-status-dot')) {
         el('rival-status-dot').className = 'rival-dot alive';
       }
@@ -338,8 +408,13 @@ const ui = {
       const myIcon = myRole === 'police' ? '👮' : '🏃';
       const oppIcon = myRole === 'police' ? '🏃' : '👮';
       const myTag = lb.profile?.username || 'You';
+      const myCc = matchInfo?.myCountry || lb.getCountryCode();
       const oppTag = matchInfo?.opponent?.username || 'Rival';
-      el('countdown-matchup').textContent = `${myIcon} @${myTag}  VS  ${oppIcon} @${oppTag}`;
+      const oppCc = matchInfo?.opponent?.countryCode || 'NG';
+      el('countdown-matchup').innerHTML =
+        `<span>${myIcon} ${flaggedNameHtml(myTag, myCc)}</span>` +
+        `<span style="color:#ffd13b;margin:0 4px">VS</span>` +
+        `<span>${oppIcon} ${flaggedNameHtml(oppTag, oppCc)}</span>`;
       el('countdown-num').textContent = String(num);
       el('countdown-num').style.color = num === 1 ? '#ffd13b' : '#19e07e';
       overlay.classList.remove('hidden');
@@ -491,7 +566,9 @@ const ui = {
     el('secure-msg').classList.add('hidden');
     el('input-new-password').value = '';
     if (lb.hasProfile() && !lb.profile.has_password) {
-      el('secure-username').textContent = `@${lb.profile.username}`;
+      el('secure-username').innerHTML = flaggedNameHtml(lb.profile.username, lb.getCountryCode(), {
+        flagClass: 'flag-sm',
+      });
       secureBox.classList.remove('hidden');
     } else {
       secureBox.classList.add('hidden');
@@ -591,13 +668,13 @@ function updateRivalHUD(myDist, oppState) {
   oppDot.style.left = `${(50 - offsetPct).toFixed(1)}%`;
 }
 
-function pushMatchFeedToast(text, { isSelf = false, isChat = false } = {}) {
+function pushMatchFeedToast(html, { isSelf = false, isChat = false } = {}) {
   if (!isSelf && game.sfx.calloutsMuted) return;
   const feed = el('match-feed');
   if (!feed) return;
   const node = document.createElement('div');
   node.className = `feed-toast ${isSelf ? 'self' : ''} ${isChat ? 'chat' : ''}`;
-  node.textContent = text;
+  node.innerHTML = html;
   feed.appendChild(node);
   while (feed.children.length > 3) {
     feed.removeChild(feed.firstChild);
@@ -638,11 +715,19 @@ async function show1v1MatchResult(result) {
   const oppDist = Number(result.finalDistances?.[oppRole] || mp.opponentState.distance || 0);
 
   el('mres-me-role').textContent = myRole === 'police' ? '👮 POLICE (YOU)' : '🏃 THIEF (YOU)';
-  el('mres-me-name').textContent = `@${lb.profile?.username || 'You'}`;
+  el('mres-me-name').innerHTML = flaggedNameHtml(
+    lb.profile?.username || 'You',
+    result.myCountry || lb.getCountryCode(),
+    { flagClass: 'flag-sm' }
+  );
   el('mres-me-dist').textContent = `${myDist}m`;
 
   el('mres-opp-role').textContent = oppRole === 'police' ? '👮 POLICE' : '🏃 THIEF';
-  el('mres-opp-name').textContent = `@${result.opponent?.username || 'Rival'}`;
+  el('mres-opp-name').innerHTML = flaggedNameHtml(
+    result.opponent?.username || 'Rival',
+    result.opponent?.countryCode || 'NG',
+    { flagClass: 'flag-sm' }
+  );
   el('mres-opp-dist').textContent = `${oppDist}m`;
 
   const bonusNaira = result.outcome === 'win' ? 500 : result.outcome === 'draw' ? 200 : 0;
@@ -715,6 +800,9 @@ const mp = new MultiplayerClient(() => lb.profile, {
     if (el('queue-role-chip')) {
       el('queue-role-chip').textContent = role === 'police' ? '👮 QUEUING AS POLICE' : '🏃 QUEUING AS THIEF';
     }
+    if (el('queue-player-badge') && lb.hasProfile()) {
+      el('queue-player-badge').innerHTML = flaggedNameHtml(lb.profile.username, lb.getCountryCode());
+    }
     if (el('queue-title')) el('queue-title').textContent = `SEARCHING FOR ${oppLabel}...`;
     if (el('queue-countdown')) el('queue-countdown').textContent = `${secLeft}s`;
     const cityCfg = getCityConfig(selectedCityId);
@@ -735,17 +823,25 @@ const mp = new MultiplayerClient(() => lb.profile, {
     updateRivalHUD(game.distance, oppState);
   },
 
-  onCallout({ id, senderRole, senderName, isSelf }) {
+  onCallout({ id, senderRole, senderName, senderCountry, isSelf }) {
     const item = QUICK_CALLOUTS.find((c) => c.id === id);
     if (!item) return;
     game.sfx.playCalloutStinger(id, !isSelf);
     const roleIcon = senderRole === 'police' ? '👮' : '🏃';
-    pushMatchFeedToast(`${item.icon} ${roleIcon} @${senderName}: ${item.text}`, { isSelf });
+    const cc = senderCountry || (isSelf ? lb.getCountryCode() : mp.match?.opponent?.countryCode || 'NG');
+    pushMatchFeedToast(
+      `${item.icon} ${roleIcon} ${flaggedNameHtml(senderName, cc, { flagClass: 'flag-sm' })}: ${escapeHtml(item.text)}`,
+      { isSelf }
+    );
   },
 
-  onChatMessage({ text, senderRole, senderName, isSelf }) {
+  onChatMessage({ text, senderRole, senderName, senderCountry, isSelf }) {
     const roleIcon = senderRole === 'police' ? '👮' : '🏃';
-    pushMatchFeedToast(`💬 ${roleIcon} @${senderName}: ${text}`, { isSelf, isChat: true });
+    const cc = senderCountry || (isSelf ? lb.getCountryCode() : mp.match?.opponent?.countryCode || 'NG');
+    pushMatchFeedToast(
+      `💬 ${roleIcon} ${flaggedNameHtml(senderName, cc, { flagClass: 'flag-sm' })}: ${escapeHtml(text)}`,
+      { isSelf, isChat: true }
+    );
   },
 
   onMatchEnd(result) {
@@ -762,6 +858,9 @@ async function start1v1QueueFlow() {
   game.unlockAudio();
   el('queue-error')?.classList.add('hidden');
   el('match-result-modal')?.classList.add('hidden');
+  if (el('queue-player-badge') && lb.hasProfile()) {
+    el('queue-player-badge').innerHTML = flaggedNameHtml(lb.profile.username, lb.getCountryCode());
+  }
   el('queue-modal')?.classList.remove('hidden');
 
   const role = store.getRole();
@@ -1174,6 +1273,16 @@ if (!lb.hasProfile()) {
   openUsernameModal('register');
 }
 
+// Country Flag Picker & Auth Country Preview Wiring
+el('btn-player-flag')?.addEventListener('click', openCountryPickerModal);
+el('btn-close-country')?.addEventListener('click', () => {
+  el('country-modal')?.classList.add('hidden');
+});
+el('input-country')?.addEventListener('change', (e) => {
+  const prev = el('auth-flag-preview');
+  if (prev) prev.innerHTML = renderFlagHtml(e.target.value, 'flag-lg');
+});
+
 // Username / Sign-in Form Handling
 el('btn-auth-toggle').addEventListener('click', () => {
   setAuthMode(authMode === 'register' ? 'login' : 'register');
@@ -1183,6 +1292,7 @@ el('username-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const username = el('input-username').value.trim();
   const password = el('input-login-password').value;
+  const countryCode = el('input-country')?.value || detectCountryCode();
   const submitBtn = el('btn-auth-submit');
 
   el('auth-error').classList.add('hidden');
@@ -1201,7 +1311,7 @@ el('username-form').addEventListener('submit', async (e) => {
         telemetry.syncNow();
       }
     } else {
-      const res = await lb.register(username);
+      const res = await lb.register(username, countryCode);
       if (!res.ok) {
         if (res.error === 'taken') {
           if (res.has_password) {
