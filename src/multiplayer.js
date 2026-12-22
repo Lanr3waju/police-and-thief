@@ -446,8 +446,9 @@ export class MultiplayerClient {
     let botBoostTimer = 0;
     let botStumbleTimer = 0;
     let botCalloutsSent = 0;
-    let nextCalloutDist = 140 + Math.floor(rng() * 140);
+    let nextCalloutDist = 110 + Math.floor(rng() * 110);
     let lastTickMs = Date.now();
+    let prevMyDist = 0;
 
     this.botInterval = setInterval(() => {
       if (!this.matchActive || this.matchFinished || !this.match) {
@@ -459,26 +460,42 @@ export class MultiplayerClient {
       const now = Date.now();
       if (now < this.match.startAt || document.visibilityState !== 'visible') {
         lastTickMs = now;
+        prevMyDist = this.lastMyDistance || 0;
         return;
       }
 
       const dt = Math.min(0.35, Math.max(0.05, (now - lastTickMs) / 1000));
       lastTickMs = now;
 
-      // Exact same base speed curve as human 1v1 runner + natural small pace swings (perks/stumbles)
-      const baseSpeed = Math.min(32.5, 16.8 + botDist * 0.0068);
+      // Sync bot stride to player's live game-clock progress so low-end mobile FPS dips never make the bot unfairly run away!
+      const curMyDist = this.lastMyDistance || 0;
+      const myDelta = Math.max(0, curMyDist - prevMyDist);
+      prevMyDist = curMyDist;
+
       if (botBoostTimer > 0) {
         botBoostTimer -= dt;
       } else if (botStumbleTimer > 0) {
         botStumbleTimer -= dt;
       } else {
         const r = rng();
-        if (r < 0.012) botBoostTimer = 3.2; // Occasional vehicle/food boost surge
-        else if (r < 0.022 && botDist > 180) botStumbleTimer = 1.6; // Occasional brief stumble recovery
+        if (r < 0.015) botBoostTimer = 2.8; // Occasional vehicle/food boost surge
+        else if (r < 0.028 && botDist > 140) botStumbleTimer = 1.8; // Occasional brief stumble recovery
       }
 
-      const speedAdj = botBoostTimer > 0 ? 5.2 : botStumbleTimer > 0 ? -3.4 : (rng() - 0.5) * 0.9;
-      botDist += Math.max(8, baseSpeed + speedAdj) * dt * 0.62;
+      // Gentle competitive rubber-band around true pace so duels stay thrillingly neck-and-neck (-18m..+18m)!
+      const gap = botDist - curMyDist;
+      const catchupBias = gap > 14 ? -0.07 : gap < -14 ? 0.07 : 0;
+      const paceMult =
+        (botBoostTimer > 0 ? 1.18 : botStumbleTimer > 0 ? 0.78 : 0.99 + (rng() - 0.5) * 0.08) +
+        catchupBias;
+
+      if (myDelta > 0) {
+        botDist += myDelta * Math.max(0.68, Math.min(1.28, paceMult));
+      } else if (now - this.match.startAt > 1200) {
+        // Fallback tick if player hasn't sent a distance tick yet
+        const baseSpeed = Math.min(32.5, 16.8 + botDist * 0.0068);
+        botDist += baseSpeed * dt * 0.62 * 0.5;
+      }
 
       if (rng() < 0.24) {
         botLane = Math.floor(rng() * 3);

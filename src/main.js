@@ -731,6 +731,7 @@ const mp = new MultiplayerClient(() => lb.profile, {
   },
 
   onOpponentTick(oppState) {
+    game.set1v1OpponentState(oppState);
     updateRivalHUD(game.distance, oppState);
   },
 

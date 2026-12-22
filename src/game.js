@@ -164,6 +164,7 @@ export class LagosRunnerGame {
     this.obstacleIndex = 0;
     this.lastCountdownNum = -1;
     this.next1v1JunctionDist = 420;
+    this.rival1v1State = { distance: 0, lane: 1, isAlive: true, crashBurstDone: false };
 
     // Police chaser state
     this.policeDist = 3.2;
@@ -827,20 +828,36 @@ export class LagosRunnerGame {
     this.next1v1JunctionDist = 420;
     this.nextMilestoneDist = 260;
 
-    // Lightweight single-actor 3D render on mobile (rival tracked via HUD meter — zero doubled 3D cost!)
+    // Keep BOTH Police & Thief 3D actors visibly chasing on screen in 1v1 (human AND bot fallback — reuses existing rigs!)
     this._mountRoleActors();
-    if (this.suspectGroup) this.suspectGroup.visible = false;
+    this.rival1v1State = { distance: 0, lane: 1, isAlive: true, crashBurstDone: false };
+    this.thief.laptop.position.set(-0.32, 1.15, 0.08);
+    this.thief.laptop.rotation.set(0.1, Math.PI / 2, 0.25);
+    this.thief.laptop.scale.setScalar(0.75);
     if (this.role === 'police') {
       this.police.root.visible = true;
       this.police.root.rotation.y = Math.PI;
-      this.thief.root.visible = false;
+      this.suspectDist = 7.6;
+      this.suspectLane = 1;
+      this.suspectX = 0;
+      this.suspectY = 0;
+      this.suspectVy = 0;
+      if (this.suspectGroup) {
+        this.suspectGroup.visible = true;
+        this.suspectGroup.position.set(0, 0, -this.suspectDist);
+        this.suspectGroup.rotation.set(0, 0, 0);
+      }
+      this.thief.root.visible = true;
+      this.thief.root.rotation.y = Math.PI;
     } else {
       this.thief.root.visible = true;
       this.thief.root.rotation.y = Math.PI;
-      this.thief.laptop.position.set(-0.32, 1.15, 0.08);
-      this.thief.laptop.rotation.set(0.1, Math.PI / 2, 0.25);
-      this.thief.laptop.scale.setScalar(0.75);
-      this.police.root.visible = false;
+      this.policeDist = 3.2;
+      this.policeX = 0;
+      this.policeY = 0;
+      this.police.root.visible = true;
+      this.police.root.rotation.y = Math.PI;
+      this.police.root.position.set(0, 0, this.policeDist);
     }
 
     this.camera.position.set(0, 5.4, 8.7);
@@ -851,6 +868,30 @@ export class LagosRunnerGame {
   }
 
   /**
+   * Sync incoming 1v1 opponent tick ({ distance, lane, isAlive }) into the live 3D rival actor!
+   */
+  set1v1OpponentState(oppState) {
+    if (!oppState) return;
+    const prevAlive = this.rival1v1State?.isAlive !== false;
+    const nextAlive = oppState.isAlive !== false;
+    const alreadyBurst = Boolean(this.rival1v1State?.crashBurstDone);
+    this.rival1v1State = {
+      distance: Number(oppState.distance) || 0,
+      lane: Math.max(0, Math.min(2, Number(oppState.lane ?? 1))),
+      isAlive: nextAlive,
+      crashBurstDone: alreadyBurst,
+    };
+    if (prevAlive && !nextAlive && !alreadyBurst && this.is1v1()) {
+      this.rival1v1State.crashBurstDone = true;
+      const rx = this.role === 'police' ? this.suspectX : this.policeX;
+      const ry = this.role === 'police' ? this.suspectY + 1.0 : this.policeY + 1.0;
+      const rz = this.role === 'police' ? -this.suspectDist : this.policeDist;
+      this._spawnCrashScatter(new THREE.Vector3(rx, ry, rz), 0xff3b3b, 26);
+      this.sfx.playCrash(false);
+    }
+  }
+
+  /**
    * Authoritative 1v1 end handler called by main.js when server/bot resolves match_end!
    */
   end1v1Match(resultPayload) {
@@ -858,6 +899,17 @@ export class LagosRunnerGame {
     this.sfx.setCityAmbience(false);
     this.sfx.setRain(false);
     this.sfx.setVehicleEngine(null);
+    if (this.role === 'police' && this.suspectGroup) {
+      this.suspectGroup.visible = true;
+      if (resultPayload?.outcome === 'win') {
+        this.suspectGroup.position.set(this.suspectX, this.suspectY, -2.4);
+      }
+    } else if (this.role === 'thief' && this.police?.root) {
+      this.police.root.visible = true;
+      if (resultPayload?.outcome === 'loss') {
+        this.police.root.position.set(this.playerX + 0.45, 0, 1.15);
+      }
+    }
     if (resultPayload?.outcome === 'win') {
       this.sfx.playMilestone();
       this.sfx.playCalloutStinger('gg', false);
@@ -1119,6 +1171,7 @@ export class LagosRunnerGame {
     this.obstacleIndex = 0;
     this.lastCountdownNum = -1;
     this.next1v1JunctionDist = 420;
+    this.rival1v1State = { distance: 0, lane: 1, isAlive: true, crashBurstDone: false };
     this._endSuspectPerk();
     if (this.suspectGroup) {
       this.suspectGroup.position.set(0, 0, -this.suspectDist);
@@ -2570,6 +2623,226 @@ export class LagosRunnerGame {
     }
   }
 
+  /**
+   * Live 3D Rival Actor in 1v1 Multiplayer (Human OR Bot Fallback):
+   * - Police player ALWAYS sees the 3D Thief fleeing, dodging & climbing Danfo roofs ahead in frame!
+   * - Thief player ALWAYS sees the 3D Police officer chasing right behind with flashing siren lights!
+   * Strictly read-only on `this.obstacles` and NEVER touches `this._rand()`, preserving 100% shared-seed determinism.
+   */
+  _update1v1RivalActor(dt, isFlying) {
+    const rival = this.rival1v1State || { distance: this.distance, lane: 1, isAlive: true };
+    const gap = (rival.distance || 0) - this.distance; // >0 = rival ahead, <0 = local player ahead
+
+    if (this.role === 'police') {
+      // Visual gap keeps the fleeing Thief prominent & clearly in frame ahead of the Police at all times (3.4m..12.2m)!
+      const targetDist = rival.isAlive
+        ? THREE.MathUtils.clamp(7.0 + gap * 0.14, 3.4, 12.2)
+        : 2.0;
+      this.suspectDist = THREE.MathUtils.lerp(this.suspectDist, targetDist, Math.min(1, dt * 3.8));
+      const zPos = -this.suspectDist;
+
+      if (this.suspectSlideTimer > 0) {
+        this.suspectSlideTimer -= dt;
+        if (this.suspectSlideTimer <= 0) this.suspectSliding = false;
+      }
+      if (this.suspectRampGraceTimer > 0) {
+        this.suspectRampGraceTimer = Math.max(0, this.suspectRampGraceTimer - dt);
+      }
+      this.suspectOnRamp = false;
+      this.suspectDecisionCd -= dt;
+
+      // Scan obstacles purely read-only so the 3D Thief dodges, jumps, slides & climbs Danfo roofs naturally!
+      let dangerInLane = null;
+      if (rival.isAlive) {
+        for (const o of this.obstacles) {
+          if (o.hit || o.kind === 'ramp') continue;
+          const distAhead = zPos - o.z;
+          if (distAhead > -0.8 && distAhead < 16.0 && Math.abs(o.mesh.position.x - this.suspectX) < o.halfX + 0.62) {
+            if (o.roofTop) {
+              if (this.suspectY >= o.height - 1.15 || this.suspectRampGraceTimer > 0) continue;
+              const hasRampInFront = this.obstacles.some(
+                (r) =>
+                  !r.hit &&
+                  r.kind === 'ramp' &&
+                  r.lane === o.lane &&
+                  r.z > o.z &&
+                  r.z < o.z + 14 &&
+                  zPos - r.z > -r.halfZ - 0.6
+              );
+              if (hasRampInFront) continue;
+            }
+            if (!dangerInLane || distAhead < dangerInLane.distAhead) {
+              dangerInLane = { o, distAhead };
+            }
+          }
+        }
+      }
+
+      if (dangerInLane && this.suspectDecisionCd <= 0) {
+        const obs = dangerInLane.o;
+        if (obs.slideable && this.suspectY <= 0.15 && dangerInLane.distAhead < 7.6) {
+          this.suspectSliding = true;
+          this.suspectSlideTimer = 0.6;
+          this.suspectDecisionCd = 0.28;
+        } else if (obs.jumpable && this.suspectY <= 0.15 && dangerInLane.distAhead < 7.2) {
+          const speedScale = Math.pow(Math.max(1, this.currentSpeed / 17.5), 0.72);
+          this.suspectVy = 15.0 * speedScale;
+          this.suspectDecisionCd = 0.26;
+        } else {
+          const options = [0, 1, 2].filter((l) => l !== this.suspectLane);
+          let bestLane = options[0];
+          let bestClear = -999;
+          for (const l of options) {
+            let minD = 40;
+            for (const o2 of this.obstacles) {
+              if (o2.hit || o2.kind === 'ramp') continue;
+              const d2 = zPos - o2.z;
+              if (d2 > -2 && d2 < 18 && o2.lane === l) minD = Math.min(minD, d2);
+            }
+            if (minD > bestClear) {
+              bestClear = minD;
+              bestLane = l;
+            }
+          }
+          this.suspectLane = bestLane;
+          this.suspectDecisionCd = 0.22;
+        }
+      } else if (!dangerInLane && this.suspectDecisionCd <= 0 && rival.isAlive) {
+        // Blend smoothly toward rival's live lane when that lane is clear ahead
+        const desiredLane = rival.lane;
+        if (desiredLane !== this.suspectLane) {
+          let laneClear = true;
+          for (const o2 of this.obstacles) {
+            if (o2.hit || o2.kind === 'ramp') continue;
+            const d2 = zPos - o2.z;
+            if (d2 > -2 && d2 < 15 && o2.lane === desiredLane) {
+              laneClear = false;
+              break;
+            }
+          }
+          if (laneClear) {
+            this.suspectLane = desiredLane;
+            this.suspectDecisionCd = 0.28;
+          }
+        }
+      }
+
+      const prevX = this.suspectX;
+      this.suspectX = THREE.MathUtils.lerp(this.suspectX, LANE_X[this.suspectLane], 1 - Math.exp(-11.5 * dt));
+      const latVel = (this.suspectX - prevX) / Math.max(dt, 0.001);
+
+      // Ramp & Danfo bus roof support + roof-to-roof jumps
+      let sSupportY = 0;
+      for (const o of this.obstacles) {
+        if (o.hit || !o.roofTop) continue;
+        if (Math.abs(o.mesh.position.x - this.suspectX) > o.halfX + 0.55) continue;
+        const relZ = o.z - zPos;
+        if (o.kind === 'ramp' && Math.abs(relZ) <= o.halfZ + 0.55) {
+          const prog = THREE.MathUtils.clamp((relZ + o.halfZ) / (o.halfZ * 1.85), 0, 1);
+          const rampY = prog * o.height;
+          if (this.suspectVy <= 4.5 && this.suspectY <= rampY + 0.95) {
+            sSupportY = Math.max(sSupportY, rampY);
+            this.suspectOnRamp = true;
+            if (prog >= 0.35) this.suspectRampGraceTimer = 0.34;
+          }
+        } else if (o.kind !== 'ramp' && relZ >= -o.halfZ - 0.45 && relZ <= o.halfZ + 0.6) {
+          if (
+            this.suspectVy <= 5.0 &&
+            (this.suspectY >= o.height - 1.15 ||
+              (this.suspectOnRamp && this.suspectY >= o.height * 0.4) ||
+              this.suspectRampGraceTimer > 0)
+          ) {
+            sSupportY = Math.max(sSupportY, o.height);
+          }
+        }
+      }
+
+      if (this.suspectGrounded && this.suspectY >= 1.35 && sSupportY < this.suspectY - 0.35 && this.suspectVy <= 0) {
+        let nextRoofBus = null;
+        let bestAhead = 18;
+        for (const o of this.obstacles) {
+          if (o.hit || !o.roofTop || o.kind === 'ramp') continue;
+          const dAhead = zPos - (o.z + o.halfZ);
+          if (dAhead > 0.3 && dAhead < bestAhead) {
+            bestAhead = dAhead;
+            nextRoofBus = o;
+          }
+        }
+        if (nextRoofBus) {
+          const speedScale = Math.pow(Math.max(1, this.currentSpeed / 17.5), 0.72);
+          this.suspectVy = 15.0 * speedScale;
+          this.suspectGrounded = false;
+          this.suspectLane = nextRoofBus.lane;
+          this.suspectRampGraceTimer = 0.3;
+        }
+      }
+
+      if (this.suspectY > sSupportY + 0.05 || this.suspectVy > 0) {
+        this.suspectGrounded = false;
+        const speedScale = Math.pow(Math.max(1, this.currentSpeed / 17.5), 0.72);
+        this.suspectVy -= 38 * speedScale * speedScale * dt;
+        this.suspectY += this.suspectVy * dt;
+        if (this.suspectY <= sSupportY) {
+          this.suspectY = sSupportY;
+          this.suspectVy = 0;
+          this.suspectGrounded = true;
+        }
+      } else {
+        this.suspectY = sSupportY;
+        this.suspectGrounded = true;
+      }
+
+      if (this.suspectGroup) {
+        this.suspectGroup.visible = true;
+        this.suspectGroup.position.set(this.suspectX, this.suspectY, zPos);
+        this.suspectGroup.rotation.y = 0;
+        this.suspectGroup.rotation.z = THREE.MathUtils.clamp(latVel * -0.025, -0.35, 0.35);
+      }
+      this.thief.root.visible = true;
+      this.thief.root.rotation.y = Math.PI;
+      this._animateThief(dt, rival.isAlive ? this.currentSpeed * 0.48 : this.currentSpeed * 0.16, true);
+
+      this.policeSirenLight.intensity = this.suspectDist <= 5.5 || this.isBlackout ? 3.2 : 1.5;
+      this.policeSirenLight.color.setHex(Math.floor(this.elapsed * 9) % 2 === 0 ? 0xff2222 : 0x2277ff);
+      this.policeSirenLight.position.set(this.playerX, this.playerY + 2.2, 0.5);
+    } else {
+      // Thief player ALWAYS sees the 3D Police officer chasing right behind in frame (1.9m..4.9m)!
+      const targetPoliceDist = rival.isAlive
+        ? THREE.MathUtils.clamp(3.1 - gap * 0.075, 1.9, 4.9)
+        : 7.4;
+      this.policeDist = THREE.MathUtils.lerp(this.policeDist, targetPoliceDist, Math.min(1, dt * 3.8));
+      const targetX = isFlying
+        ? this.playerX
+        : THREE.MathUtils.lerp(this.playerX, LANE_X[rival.lane], 0.48);
+      this.policeX = THREE.MathUtils.lerp(this.policeX, targetX, Math.min(1, dt * 7.2));
+
+      let targetPoliceY = 0;
+      if (!isFlying) {
+        for (const o of this.obstacles) {
+          if (o.hit || !o.roofTop) continue;
+          if (Math.abs(o.mesh.position.x - this.policeX) > o.halfX + 0.55) continue;
+          const relZ = o.z - this.policeDist;
+          if (o.kind === 'ramp' && Math.abs(relZ) <= o.halfZ + 0.45) {
+            const pProg = THREE.MathUtils.clamp((relZ + o.halfZ) / (o.halfZ * 1.85), 0, 1);
+            targetPoliceY = Math.max(targetPoliceY, pProg * o.height);
+          } else if (o.kind !== 'ramp' && Math.abs(relZ) <= o.halfZ + 0.55) {
+            targetPoliceY = Math.max(targetPoliceY, o.height);
+          }
+        }
+      }
+      this.policeY = THREE.MathUtils.lerp(this.policeY, targetPoliceY, Math.min(1, dt * 12));
+      this.police.root.visible = true;
+      this.police.root.rotation.y = Math.PI;
+      this.police.root.position.set(this.policeX, this.policeY, this.policeDist);
+      this._animatePolice(dt, rival.isAlive ? this.currentSpeed * 0.48 : this.currentSpeed * 0.14);
+
+      const isClose = rival.isAlive && this.policeDist <= 2.65 && !this.activePerk;
+      this.policeSirenLight.intensity = rival.isAlive ? (isClose || this.isBlackout ? 3.5 : 1.6) : 0;
+      this.policeSirenLight.color.setHex(Math.floor(this.elapsed * 9) % 2 === 0 ? 0xff2222 : 0x2277ff);
+      this.policeSirenLight.position.set(this.policeX, this.policeY + 2.2, this.policeDist);
+    }
+  }
+
   _gameOver(reason) {
     this.state = 'GAMEOVER';
     this.sfx.playBusted();
@@ -2725,10 +2998,29 @@ export class LagosRunnerGame {
     const msLeft = this.matchInfo.startAt - Date.now();
     this.skyDome.userData.uniforms.uTime.value = this.elapsed;
 
-    // Ready-stance bounce while counting down 3-2-1-GO!
+    // Ready-stance bounce for BOTH Police & Thief lined up on the starting grid during 3-2-1-GO!
+    const bounce = Math.abs(Math.sin(this.elapsed * 8)) * 0.06;
     const activeRig = this._activePlayerRig();
     if (activeRig) {
-      activeRig.bodyPivot.position.y = Math.abs(Math.sin(this.elapsed * 8)) * 0.06;
+      activeRig.bodyPivot.position.y = bounce;
+    }
+    if (this.role === 'police') {
+      if (this.suspectGroup) {
+        this.suspectGroup.visible = true;
+        this.suspectGroup.position.set(0, 0, -this.suspectDist);
+      }
+      this.thief.root.visible = true;
+      this.thief.bodyPivot.position.y = Math.abs(Math.sin(this.elapsed * 8 + 1.1)) * 0.06;
+      this.policeSirenLight.intensity = 1.6;
+      this.policeSirenLight.color.setHex(Math.floor(this.elapsed * 8) % 2 === 0 ? 0xff2222 : 0x2277ff);
+      this.policeSirenLight.position.set(0, 2.2, 0.5);
+    } else {
+      this.police.root.visible = true;
+      this.police.root.position.set(0, 0, this.policeDist);
+      this.police.bodyPivot.position.y = Math.abs(Math.sin(this.elapsed * 8 + 1.1)) * 0.06;
+      this.policeSirenLight.intensity = 1.6;
+      this.policeSirenLight.color.setHex(Math.floor(this.elapsed * 8) % 2 === 0 ? 0xff2222 : 0x2277ff);
+      this.policeSirenLight.position.set(0, 2.2, this.policeDist);
     }
     this.camera.position.lerp(new THREE.Vector3(0, 5.4, 8.7), dt * 6);
     this.camera.lookAt(0, 1.35, -9.5);
@@ -3006,20 +3298,14 @@ export class LagosRunnerGame {
       }
     }
 
-    // 3. Rival Counterpart: Lightweight HUD sync in 1v1 (no 2nd 3D rig!), or Solo Police/Thief chase!
+    // 3. Rival Counterpart: Live 3D rival chase in 1v1 (both Human & Bot fallback!) + Solo Police/Thief chase!
     if (is1v1) {
       this.ui.on1v1StateTick?.({
         distance: this.distance,
         lane: this.lane,
         isAlive: true,
       });
-      if (this.role === 'police') {
-        this.policeSirenLight.intensity = this.isBlackout ? 3.2 : 1.4;
-        this.policeSirenLight.color.setHex(Math.floor(this.elapsed * 9) % 2 === 0 ? 0xff2222 : 0x2277ff);
-        this.policeSirenLight.position.set(this.playerX, this.playerY + 2.2, 0.5);
-      } else {
-        this.policeSirenLight.intensity = 0;
-      }
+      this._update1v1RivalActor(dt, isFlying);
     } else if (this.role === 'police') {
       if (this.copStumbleTimer > 0) this.copStumbleTimer = Math.max(0, this.copStumbleTimer - dt);
       this._updateAISuspect(dt, isFlying);
