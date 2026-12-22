@@ -45,6 +45,7 @@ const telemetry = new TelemetryClient(() => ({
 telemetry.start();
 
 let authMode = 'register'; // 'register' | 'login'
+let pendingAuthContinuation = null; // null | 'find_1v1' | 'refresh_gameover_lb'
 
 function escapeHtml(str) {
   return String(str)
@@ -224,10 +225,55 @@ function setAuthMode(mode, prefillUser = '') {
   }
 }
 
-function openUsernameModal(mode = 'register') {
-  setAuthMode(mode);
+function openUsernameModal(mode = 'register', prefillUser = '', noticeMsg = '') {
+  setAuthMode(mode, prefillUser);
   el('username-modal').classList.remove('hidden');
-  setTimeout(() => el('input-username').focus(), 60);
+  if (noticeMsg) {
+    showAuthError(noticeMsg);
+  }
+  setTimeout(() => {
+    if (mode === 'login' && prefillUser) {
+      el('input-login-password')?.focus();
+    } else {
+      el('input-username')?.focus();
+    }
+  }, 60);
+}
+
+async function promptExpiredSessionRecovery(customNotice = '', continuation = null) {
+  pendingAuthContinuation = continuation;
+  const currentUser = lb.profile?.username || '';
+  const check = lb.hasProfile() ? await lb.verifySession() : { ok: true, valid: false, exists: false };
+
+  if (check?.ok && check.valid) {
+    updatePlayerBadge();
+    await lb.syncUnsavedScores(game.bestDist, game.bestNaira, selectedCityId);
+    updatePlayerBadge();
+    if (continuation === 'find_1v1') {
+      pendingAuthContinuation = null;
+      start1v1QueueFlow();
+    }
+    return true;
+  }
+
+  if (check?.exists && check?.has_password) {
+    const uname = check.username || currentUser;
+    openUsernameModal(
+      'login',
+      uname,
+      customNotice ||
+        `Your session for @${uname} expired on this device. Enter your password once to reconnect — multi-device sessions now stay active and your local high score will sync automatically!`
+    );
+  } else {
+    lb.signOut();
+    updatePlayerBadge();
+    openUsernameModal(
+      'register',
+      '',
+      customNotice || 'Your previous session expired. Pick a username or sign in with your password to continue.'
+    );
+  }
+  return false;
 }
 
 function showAuthError(msg) {
@@ -559,6 +605,7 @@ const ui = {
     el('go-best').textContent = `${bestDist}m`;
     el('go-rank').textContent = '#...';
     el('new-record-badge').classList.toggle('hidden', !isNewRecord);
+    el('session-sync-box')?.classList.add('hidden');
     el('go-lb-list').innerHTML = '<div class="lb-loading">Updating global rank...</div>';
 
     // Show post-first-game password lock prompt if not yet secured
@@ -612,8 +659,16 @@ const ui = {
       });
       if (submitRes.ok) {
         el('go-rank').textContent = `#${submitRes.rank} / ${submitRes.total_players}`;
-        el('go-best').textContent = `${submitRes.best_distance}m`;
+        el('go-best').textContent = `${Math.max(bestDist, submitRes.best_distance || 0)}m`;
+        el('session-sync-box')?.classList.add('hidden');
         updatePlayerBadge();
+      } else if (submitRes.sessionInvalid) {
+        const syncBox = el('session-sync-box');
+        const syncText = el('session-sync-text');
+        if (syncText) {
+          syncText.textContent = `⚠️ Your ${Math.floor(distance).toLocaleString()}m run hasn't updated the global leaderboard yet — session expired on this device. Sign in once to save & sync your personal best!`;
+        }
+        syncBox?.classList.remove('hidden');
       }
       telemetry.syncNow();
     }
@@ -874,6 +929,14 @@ async function start1v1QueueFlow() {
   });
 
   if (!res.ok && !res.cancelled) {
+    if (res.sessionInvalid) {
+      el('queue-modal')?.classList.add('hidden');
+      await promptExpiredSessionRecovery(
+        'Your session expired on this device. Sign in once to jump straight into 1v1 Multiplayer & sync your scores!',
+        'find_1v1'
+      );
+      return;
+    }
     const qErr = el('queue-error');
     if (qErr) {
       qErr.textContent = res.error || 'Could not join matchmaking queue.';
@@ -1267,11 +1330,35 @@ updateRoleAndCharacterUI();
   );
 });
 
-// Initial Profile Check: prompt new players for unique username
+// Initial Profile Check: prompt new players for unique username, or verify & auto-sync returning sessions!
 updatePlayerBadge();
 if (!lb.hasProfile()) {
   openUsernameModal('register');
+} else {
+  (async () => {
+    const check = await lb.verifySession();
+    if (check?.ok && check.valid) {
+      updatePlayerBadge();
+      const syncRes = await lb.syncUnsavedScores(game.bestDist, game.bestNaira, selectedCityId);
+      if (syncRes.synced > 0) {
+        game.bestDist = Math.max(game.bestDist, lb.profile?.best_distance || 0);
+        localStorage.setItem('pat_best_dist', String(game.bestDist));
+        updatePlayerBadge();
+      }
+    } else if (check?.ok && check.valid === false) {
+      await promptExpiredSessionRecovery(
+        `Session refresh needed for @${check.username || lb.profile?.username}. Sign in once — multi-device login now stays active permanently and your ${Math.max(game.bestDist, 0)}m best run will sync to the global board!`
+      );
+    }
+  })();
 }
+
+el('btn-sync-signin')?.addEventListener('click', () => {
+  promptExpiredSessionRecovery(
+    'Enter your password once to save your run & sync your highest distance to the global leaderboard!',
+    'refresh_gameover_lb'
+  );
+});
 
 // Country Flag Picker & Auth Country Preview Wiring
 el('btn-player-flag')?.addEventListener('click', openCountryPickerModal);
@@ -1307,8 +1394,26 @@ el('username-form').addEventListener('submit', async (e) => {
       } else {
         track('player_registered');
         el('username-modal').classList.add('hidden');
+        // Flush any unsynced runs & recover any higher local personal best immediately!
+        await lb.syncUnsavedScores(game.bestDist, game.bestNaira, selectedCityId);
+        game.bestDist = Math.max(game.bestDist, lb.profile?.best_distance || 0);
+        localStorage.setItem('pat_best_dist', String(game.bestDist));
         updatePlayerBadge();
         telemetry.syncNow();
+
+        const nextAction = pendingAuthContinuation;
+        pendingAuthContinuation = null;
+        if (nextAction === 'find_1v1') {
+          start1v1QueueFlow();
+        } else if (nextAction === 'refresh_gameover_lb') {
+          el('session-sync-box')?.classList.add('hidden');
+          const board = await lb.getLeaderboard(10);
+          if (board.ok && board.me) {
+            el('go-rank').textContent = `#${board.me.rank} / ${board.total_players}`;
+            el('go-best').textContent = `${Math.max(game.bestDist, board.me.best_distance || 0)}m`;
+          }
+          renderGameOverLeaderboard(board);
+        }
       }
     } else {
       const res = await lb.register(username, countryCode);
@@ -1328,6 +1433,11 @@ el('username-form').addEventListener('submit', async (e) => {
         el('username-modal').classList.add('hidden');
         updatePlayerBadge();
         telemetry.syncNow();
+        const nextAction = pendingAuthContinuation;
+        pendingAuthContinuation = null;
+        if (nextAction === 'find_1v1') {
+          start1v1QueueFlow();
+        }
       }
     }
   } catch (err) {

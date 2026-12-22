@@ -2671,3 +2671,28 @@ body,
   justify-content: center;
   gap: 4px;
 }
+
+.session-sync-box {
+  background: rgba(255, 193, 7, 0.14);
+  border: 1px solid rgba(255, 209, 59, 0.55);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 8px 0 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+
+.session-sync-text {
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffe58f;
+  line-height: 1.35;
+}
+
+.sync-signin-btn {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 12px;
+}

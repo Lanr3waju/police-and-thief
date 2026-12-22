@@ -6,6 +6,11 @@ const SUPABASE_KEY =
   import.meta.env.VITE_SUPABASE_KEY || 'sb_publishable_Al-Bh3ZMfSWr48aBZukerg_hLmJXey2';
 
 const PROFILE_STORAGE_KEY = 'pat_player_profile_v1';
+const PENDING_RUNS_KEY = 'pat_pending_runs_v1';
+
+export function isSessionInvalidError(msg) {
+  return /invalid session|session expired/i.test(String(msg || ''));
+}
 
 async function callRpc(fnName, body = {}) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fnName}`, {
@@ -58,6 +63,106 @@ export class LeaderboardClient {
 
   getCountryCode() {
     return normalizeCountryCode(this.profile?.country_code || detectCountryCode());
+  }
+
+  _loadPendingRuns() {
+    try {
+      const raw = localStorage.getItem(PENDING_RUNS_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+
+  _savePendingRuns(list) {
+    try {
+      if (!list || list.length === 0) {
+        localStorage.removeItem(PENDING_RUNS_KEY);
+      } else {
+        localStorage.setItem(PENDING_RUNS_KEY, JSON.stringify(list.slice(-5)));
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  queuePendingRun(distance, naira, meta = {}) {
+    const d = Math.floor(Number(distance) || 0);
+    const n = Math.floor(Number(naira) || 0);
+    if (d <= 0 && n <= 0) return;
+    const list = this._loadPendingRuns();
+    list.push({ distance: d, naira: n, meta, queuedAt: Date.now() });
+    this._savePendingRuns(list);
+  }
+
+  async verifySession() {
+    if (!this.hasProfile()) return { ok: true, valid: false, exists: false };
+    try {
+      const res = await callRpc('pt_verify_session', {
+        p_username: this.profile.username,
+        p_session_token: this.profile.session_token,
+      });
+      if (res?.ok && res.valid) {
+        this._saveProfile({
+          ...this.profile,
+          username: res.username || this.profile.username,
+          country_code: normalizeCountryCode(res.country_code || this.profile.country_code || detectCountryCode()),
+          has_password: Boolean(res.has_password),
+          best_distance: Math.max(Number(res.best_distance || 0), 0),
+          best_naira: Math.max(Number(res.best_naira || 0), 0),
+          total_naira: Math.max(Number(res.total_naira || 0), 0),
+          games_played: Math.max(Number(res.games_played || 0), 0),
+        });
+      }
+      return res;
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  }
+
+  /**
+   * Flush any offline/expired-session runs + recover any higher local best_distance after re-authenticating!
+   */
+  async syncUnsavedScores(localBestDist = 0, localBestNaira = 0, fallbackCity = 'lagos') {
+    if (!this.hasProfile()) return { synced: 0 };
+    let synced = 0;
+    const pending = this._loadPendingRuns();
+    if (pending.length > 0) {
+      const remaining = [];
+      for (const item of pending) {
+        const res = await this.submitRun(item.distance, item.naira, item.meta || {}, { skipQueueOnFail: true });
+        if (res.ok) {
+          synced++;
+        } else {
+          remaining.push(item);
+          if (res.sessionInvalid) break;
+        }
+      }
+      this._savePendingRuns(remaining);
+    }
+
+    // Also recover unsynced local personal best (e.g. runs played while old session token was invalidated)
+    const serverBest = Number(this.profile?.best_distance || 0);
+    const localDist = Math.floor(Number(localBestDist) || 0);
+    const localNaira = Math.floor(Number(localBestNaira) || 0);
+    if (localDist > serverBest && localDist <= 500000) {
+      const res = await this.submitRun(
+        localDist,
+        Math.min(localNaira, 5000000),
+        {
+          city: fallbackCity || 'lagos',
+          durationSeconds: Math.min(1800, Math.max(15, Math.round(localDist / 14))),
+          bustReason: 'Synced local personal best',
+          matchMode: 'solo',
+          roleSelected: 'thief',
+          matchResult: 'best_sync',
+        },
+        { skipQueueOnFail: true }
+      );
+      if (res.ok) synced++;
+    }
+    return { synced };
   }
 
   signOut() {
@@ -138,8 +243,8 @@ export class LeaderboardClient {
     return res;
   }
 
-  async submitRun(distance, naira, meta = {}) {
-    if (!this.hasProfile()) return { ok: false, error: 'No profile' };
+  async submitRun(distance, naira, meta = {}, opts = {}) {
+    if (!this.hasProfile()) return { ok: false, sessionInvalid: true, error: 'No profile' };
     try {
       const res = await callRpc('pt_submit_run', {
         p_username: this.profile.username,
@@ -173,10 +278,18 @@ export class LeaderboardClient {
           rank: res.rank,
           total_players: res.total_players,
         });
+        return res;
       }
-      return res;
+      const sessionInvalid = isSessionInvalidError(res?.error);
+      if (!opts.skipQueueOnFail) {
+        this.queuePendingRun(distance, naira, meta);
+      }
+      return { ...res, sessionInvalid };
     } catch (err) {
-      return { ok: false, error: err.message };
+      if (!opts.skipQueueOnFail) {
+        this.queuePendingRun(distance, naira, meta);
+      }
+      return { ok: false, sessionInvalid: isSessionInvalidError(err.message), error: err.message };
     }
   }
 

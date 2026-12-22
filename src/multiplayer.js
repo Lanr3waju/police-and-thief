@@ -211,7 +211,13 @@ export class MultiplayerClient {
 
     if (!res?.ok) {
       this.queueActive = false;
-      return { ok: false, error: res?.error || 'Could not join queue.' };
+      this._clearQueueTimers();
+      const errMsg = res?.error || 'Could not join queue.';
+      return {
+        ok: false,
+        sessionInvalid: /invalid session|session expired/i.test(errMsg),
+        error: errMsg,
+      };
     }
 
     if (res.matched) {
