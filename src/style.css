@@ -1999,3 +1999,486 @@ body,
 .shop-tab {
   flex-shrink: 0;
 }
+
+/* ==================== 1v1 ROLE QUEUE, RIVAL HUD, CALLOUTS & MINI CHAT ==================== */
+.play-cta-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 8px;
+}
+
+.play-cta-row .cta-btn {
+  padding: 14px 12px;
+  font-size: 14.5px;
+  gap: 6px;
+}
+
+.cta-btn.duel-btn {
+  background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 52%, #19e07e 140%);
+  color: #09120e;
+  box-shadow: 0 8px 22px rgba(245, 158, 11, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+/* Lightweight 1v1 Rival HUD (pinned directly under top HUD bar, zero blur filter) */
+.rival-hud {
+  position: fixed;
+  top: max(62px, calc(env(safe-area-inset-top) + 52px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(404px, 94vw);
+  background: rgba(9, 18, 14, 0.88);
+  border: 1px solid rgba(255, 209, 59, 0.45);
+  border-radius: 12px;
+  padding: 5px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.rival-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 42%;
+}
+
+.rival-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.rival-dot.alive {
+  background: var(--ng-green-bright);
+}
+
+.rival-dot.crashed {
+  background: #ff4a4a;
+}
+
+.rival-role-icon {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.rival-name {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rival-track {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.rival-track-mid {
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  width: 2px;
+  height: 10px;
+  background: rgba(255, 255, 255, 0.3);
+  transform: translateX(-50%);
+}
+
+.rival-marker {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  transition: left 0.18s linear;
+}
+
+.rival-marker.me {
+  background: var(--ng-green-bright);
+  border: 1.5px solid #06140c;
+  z-index: 2;
+}
+
+.rival-marker.opp {
+  background: #f59e0b;
+  border: 1.5px solid #06140c;
+  z-index: 1;
+}
+
+.rival-gap {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.rival-gap.ahead {
+  background: rgba(25, 224, 126, 0.2);
+  color: var(--ng-green-bright);
+}
+
+.rival-gap.behind {
+  background: rgba(255, 74, 74, 0.22);
+  color: #ff8080;
+}
+
+.rival-gap.even {
+  background: rgba(255, 209, 59, 0.18);
+  color: var(--ng-gold);
+}
+
+/* Non-blocking Floating Callout & Mini Chat Feed */
+.match-feed {
+  position: fixed;
+  top: max(100px, calc(env(safe-area-inset-top) + 90px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(360px, 90vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.feed-toast {
+  background: rgba(9, 18, 14, 0.9);
+  border: 1px solid rgba(255, 209, 59, 0.55);
+  color: #fff;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 999px;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: feedFade 2.6s ease-out forwards;
+}
+
+.feed-toast.self {
+  border-color: rgba(25, 224, 126, 0.55);
+  color: #d8ffeb;
+}
+
+.feed-toast.chat {
+  font-family: 'Outfit', sans-serif;
+  font-weight: 600;
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+@keyframes feedFade {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  12% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  82% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+/* Thumb-Friendly Bottom Quick Callouts Bar (zero layout shift, non-blocking) */
+.callouts-bar {
+  position: fixed;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(9, 18, 14, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  padding: 4px 7px;
+  pointer-events: auto;
+  touch-action: manipulation;
+  z-index: 16;
+}
+
+.callout-btn,
+.callout-util-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 16px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.1s ease, opacity 0.15s ease;
+}
+
+.callout-btn:active,
+.callout-util-btn:active {
+  transform: scale(0.88);
+}
+
+.callout-btn.on-cooldown {
+  opacity: 0.36;
+  pointer-events: none;
+}
+
+.callout-sep {
+  width: 1px;
+  height: 22px;
+  background: rgba(255, 255, 255, 0.18);
+  margin: 0 2px;
+}
+
+.callout-util-btn.muted-on {
+  border-color: rgba(255, 74, 74, 0.65);
+  background: rgba(255, 74, 74, 0.22);
+}
+
+.callout-util-btn.chat-open {
+  border-color: rgba(56, 189, 248, 0.7);
+  background: rgba(56, 189, 248, 0.24);
+}
+
+/* Hide zone badge during 1v1 so bottom callouts + mini chat stay 100% uncluttered */
+#hud.in-1v1 #zone-badge {
+  display: none;
+}
+
+#hud.in-1v1 #perk-bar-wrap {
+  bottom: max(92px, calc(env(safe-area-inset-bottom) + 82px));
+}
+
+/* Optional Collapsible Mini Chat Bar */
+.mini-chat-bar {
+  position: fixed;
+  bottom: max(58px, calc(env(safe-area-inset-bottom) + 52px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(350px, 92vw);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(9, 18, 14, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  border-radius: 12px;
+  padding: 5px 6px;
+  pointer-events: auto;
+  z-index: 18;
+}
+
+.mini-chat-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 7px 9px;
+  color: #fff;
+  font-family: 'Outfit', sans-serif;
+  font-size: 13px;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.mini-chat-send {
+  border: none;
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: var(--ng-green-bright);
+  color: #06140c;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mini-chat-close {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* Synchronized 3-2-1-GO Countdown Overlay */
+.countdown-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: rgba(6, 14, 10, 0.42);
+}
+
+.countdown-card {
+  text-align: center;
+  background: rgba(9, 18, 14, 0.92);
+  border: 2px solid var(--ng-gold);
+  border-radius: 22px;
+  padding: 18px 26px;
+  min-width: min(300px, 84vw);
+}
+
+.countdown-matchup {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fde68a;
+  letter-spacing: 0.04em;
+}
+
+.countdown-num {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 68px;
+  line-height: 1.05;
+  font-weight: 700;
+  color: var(--ng-green-bright);
+  margin: 6px 0;
+}
+
+.countdown-sub {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* Queue Searching Modal */
+.queue-card {
+  border-color: rgba(255, 209, 59, 0.5);
+}
+
+.queue-radar {
+  position: relative;
+  width: 82px;
+  height: 82px;
+  margin: 12px auto 14px;
+  display: grid;
+  place-items: center;
+}
+
+.queue-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 209, 59, 0.24);
+  border-top-color: var(--ng-gold);
+  animation: spinRing 0.9s linear infinite;
+}
+
+@keyframes spinRing {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.queue-timer {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--ng-gold);
+}
+
+/* 1v1 Match Result Modal */
+.duel-result-card {
+  border-color: rgba(255, 209, 59, 0.5);
+}
+
+.busted-stamp.victory-stamp {
+  color: var(--ng-green-bright);
+  border-color: var(--ng-green-bright);
+  text-shadow: 0 0 18px rgba(25, 224, 126, 0.5);
+}
+
+.busted-stamp.draw-stamp {
+  color: var(--ng-gold);
+  border-color: var(--ng-gold);
+  text-shadow: 0 0 18px rgba(255, 209, 59, 0.5);
+}
+
+.duel-compare-grid {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 10px;
+}
+
+.duel-side {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.duel-side.me {
+  border-color: rgba(25, 224, 126, 0.45);
+}
+
+.duel-role-tag {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.duel-player-name {
+  font-size: 13px;
+  max-width: 115px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.duel-dist-val {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ng-gold);
+}
+
+.duel-vs-badge {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ng-gold);
+}
+
+.mres-meta {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.78);
+  margin-bottom: 10px;
+}

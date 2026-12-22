@@ -123,6 +123,11 @@ export class LeaderboardClient {
         p_wallet: meta.wallet ?? null,
         p_items_owned: meta.itemsOwned ?? null,
         p_casualties: meta.casualties || null,
+        p_match_mode: meta.matchMode || 'solo',
+        p_role_selected: meta.roleSelected || 'thief',
+        p_match_result: meta.matchResult || null,
+        p_match_id: meta.matchId || null,
+        p_is_bot_opponent: Boolean(meta.isBotOpponent),
       });
       if (res.ok) {
         this._saveProfile({

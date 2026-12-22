@@ -63,6 +63,24 @@
           </div>
         </div>
 
+        <!-- Lightweight 1v1 Rival Chase HUD Bar (zero blur filter, minimal mobile overhead) -->
+        <div id="rival-hud" class="rival-hud hidden">
+          <div class="rival-left">
+            <span id="rival-status-dot" class="rival-dot alive"></span>
+            <span id="rival-role-icon" class="rival-role-icon">🏃</span>
+            <span id="rival-name" class="rival-name">@Rival</span>
+          </div>
+          <div class="rival-track" aria-hidden="true">
+            <div class="rival-track-mid"></div>
+            <span id="rival-dot-opp" class="rival-marker opp" style="left: 50%"></span>
+            <span id="rival-dot-me" class="rival-marker me" style="left: 50%"></span>
+          </div>
+          <span id="rival-gap-pill" class="rival-gap even">EVEN</span>
+        </div>
+
+        <!-- Non-blocking Floating 1v1 Callout & Chat Toast Feed -->
+        <div id="match-feed" class="match-feed hidden" aria-live="polite"></div>
+
         <!-- Active Perk / Vehicle Bar (compact bottom progress) -->
         <div id="perk-bar-wrap" class="hidden">
           <div class="perk-header">
@@ -76,6 +94,41 @@
 
         <!-- Subtle Bottom District Pill -->
         <div id="zone-badge">IKEJA EXPRESSWAY</div>
+
+        <!-- Optional Collapsible Mini Text Chat (non-blocking, 60-char max, no auto-pause) -->
+        <form id="mini-chat-bar" class="mini-chat-bar hidden" autocomplete="off">
+          <input
+            id="mini-chat-input"
+            type="text"
+            class="mini-chat-input"
+            maxlength="60"
+            placeholder="Quick chat (60 chars)..."
+            aria-label="Quick match chat"
+          />
+          <button type="submit" id="btn-chat-send" class="mini-chat-send">SEND</button>
+          <button type="button" id="btn-chat-close" class="mini-chat-close" aria-label="Close chat">✕</button>
+        </form>
+
+        <!-- Compact Thumb-Friendly 1v1 Quick Callouts Bar (bottom edge, non-blocking) -->
+        <div id="callouts-bar" class="callouts-bar hidden">
+          <button type="button" class="callout-btn" data-callout="siren" title="Siren">🚨</button>
+          <button type="button" class="callout-btn" data-callout="barrier" title="Watch the barrier!">⚠️</button>
+          <button type="button" class="callout-btn" data-callout="caught" title="Caught you!">🔒</button>
+          <button type="button" class="callout-btn" data-callout="too_slow" title="Too slow!">💨</button>
+          <button type="button" class="callout-btn" data-callout="gg" title="GG!">🤝</button>
+          <span class="callout-sep"></span>
+          <button type="button" id="btn-mute-callouts" class="callout-util-btn" title="Mute/Unmute rival callouts & chat" aria-label="Mute Callouts">🔔</button>
+          <button type="button" id="btn-toggle-chat" class="callout-util-btn" title="Toggle mini chat" aria-label="Toggle Mini Chat">💬</button>
+        </div>
+      </div>
+
+      <!-- Synchronized 1v1 3-2-1-GO Countdown Overlay -->
+      <div id="match-countdown-overlay" class="countdown-overlay hidden">
+        <div class="countdown-card">
+          <div id="countdown-matchup" class="countdown-matchup">👮 @You VS 🏃 @Rival</div>
+          <div id="countdown-num" class="countdown-num">3</div>
+          <div id="countdown-sub" class="countdown-sub">Same track • First to crash loses!</div>
+        </div>
       </div>
 
       <!-- Start / Intro Screen -->
@@ -147,10 +200,16 @@
             </div>
           </div>
 
-          <button id="btn-play" class="cta-btn">
-            <span id="btn-play-icon" class="cta-icon">💻</span>
-            <span id="btn-play-text" class="cta-text">PLAY AS THIEF • LAGOS</span>
-          </button>
+          <div class="play-cta-row">
+            <button id="btn-play" class="cta-btn">
+              <span id="btn-play-icon" class="cta-icon">💻</span>
+              <span id="btn-play-text" class="cta-text">SOLO • LAGOS</span>
+            </button>
+            <button type="button" id="btn-find-1v1" class="cta-btn duel-btn">
+              <span class="cta-icon">⚔️</span>
+              <span class="cta-text">FIND 1v1</span>
+            </button>
+          </div>
           <div class="best-row" id="start-best-row">
             <span>BEST RUN: <strong id="start-best-dist">0m</strong></span>
             <span>•</span>
@@ -331,6 +390,54 @@
             <button id="btn-resume" class="cta-btn">RESUME RUN</button>
             <button id="btn-restart-pause" class="secondary-btn">RESTART</button>
             <button id="btn-change-city-pause" class="secondary-btn">🗺️ CHANGE CITY</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1v1 Role-Locked Matchmaking Queue Modal -->
+      <div id="queue-modal" class="modal-overlay hidden">
+        <div class="modal-card queue-card">
+          <div id="queue-role-chip" class="lagos-chip">🏃 QUEUING AS THIEF</div>
+          <div class="queue-radar">
+            <span class="queue-ring"></span>
+            <span id="queue-countdown" class="queue-timer">12s</span>
+          </div>
+          <h2 id="queue-title">SEARCHING FOR POLICE...</h2>
+          <p id="queue-sub" class="modal-sub">Matching opposite role on a shared Lagos track.</p>
+          <div id="queue-error" class="form-error hidden"></div>
+          <div class="modal-actions">
+            <button type="button" id="btn-cancel-queue" class="secondary-btn">CANCEL SEARCH</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1v1 Match Result Modal (Victory / Defeat / Draw + Rematch & Back to Queue) -->
+      <div id="match-result-modal" class="modal-overlay hidden">
+        <div class="modal-card duel-result-card">
+          <div id="mres-stamp" class="busted-stamp victory-stamp">VICTORY!</div>
+          <p id="mres-reason" class="modal-sub">Thief crashed first — Police caught the suspect!</p>
+
+          <div class="duel-compare-grid">
+            <div class="duel-side me">
+              <span id="mres-me-role" class="duel-role-tag">👮 YOU</span>
+              <strong id="mres-me-name" class="duel-player-name">@You</strong>
+              <span id="mres-me-dist" class="duel-dist-val">0m</span>
+            </div>
+            <div class="duel-vs-badge">VS</div>
+            <div class="duel-side opp">
+              <span id="mres-opp-role" class="duel-role-tag">🏃 RIVAL</span>
+              <strong id="mres-opp-name" class="duel-player-name">@Rival</strong>
+              <span id="mres-opp-dist" class="duel-dist-val">0m</span>
+            </div>
+          </div>
+
+          <div id="mres-meta" class="mres-meta">Duration: 0s • Bonus: +₦500</div>
+          <div id="mres-rematch-status" class="secure-msg hidden"></div>
+
+          <div class="modal-actions">
+            <button type="button" id="btn-1v1-rematch" class="cta-btn duel-btn">⚔️ REMATCH</button>
+            <button type="button" id="btn-1v1-requeue" class="secondary-btn">🔎 BACK TO QUEUE</button>
+            <button type="button" id="btn-1v1-menu" class="secondary-btn">🏠 MAIN MENU</button>
           </div>
         </div>
       </div>

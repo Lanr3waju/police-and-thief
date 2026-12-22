@@ -14,6 +14,11 @@ import {
   EXTRA_LIFE_PRICE,
   CUSTOM_PLATE_PRICE,
 } from './store.js';
+import {
+  MultiplayerClient,
+  QUICK_CALLOUTS,
+  CALLOUT_COOLDOWN_MS,
+} from './multiplayer.js';
 
 // Initialize Vercel Web Analytics (tracks visitors, pageviews, referrals, countries & devices)
 inject();
@@ -117,9 +122,7 @@ function updateRoleAndCharacterUI() {
   if (playIcon) playIcon.textContent = isPolice ? '🚔' : '💻';
   const playText = el('btn-play-text');
   if (playText) {
-    playText.textContent = isPolice
-      ? `CHASE AS POLICE • ${city.shortLabel}`
-      : `PLAY AS THIEF • ${city.shortLabel}`;
+    playText.textContent = `SOLO • ${city.shortLabel}`;
   }
   updateWalletUI();
 }
@@ -287,7 +290,8 @@ const ui = {
     el('intro-cta-box').classList.add('hidden');
   },
 
-  enterGameplayUI() {
+  enterGameplayUI(opts = {}) {
+    const is1v1 = Boolean(opts?.is1v1);
     el('start-screen').classList.add('hidden');
     el('gameover-screen').classList.add('hidden');
     el('pause-screen').classList.add('hidden');
@@ -295,10 +299,68 @@ const ui = {
     el('shop-modal').classList.add('hidden');
     el('casualties-modal').classList.add('hidden');
     el('cities-modal')?.classList.add('hidden');
-    el('hud').classList.remove('hidden');
+    el('queue-modal')?.classList.add('hidden');
+    el('match-result-modal')?.classList.add('hidden');
+    const hud = el('hud');
+    hud.classList.remove('hidden');
+    hud.classList.toggle('in-1v1', is1v1);
+
+    // Disable pause button in 1v1; toggle 1v1 Rival HUD + Quick Callouts Bar cleanly!
+    el('btn-pause')?.classList.toggle('hidden', is1v1);
+    el('rival-hud')?.classList.toggle('hidden', !is1v1);
+    el('callouts-bar')?.classList.toggle('hidden', !is1v1);
+    el('match-feed')?.classList.toggle('hidden', !is1v1);
+    el('mini-chat-bar')?.classList.add('hidden');
+    el('btn-toggle-chat')?.classList.remove('chat-open');
+    if (el('match-feed')) el('match-feed').innerHTML = '';
+
     this.setHeat(1);
-    this.updateLivesHUD(store.data.extraLives);
-    this.updateArrestsHUD(0, store.getRole() === 'police');
+    this.updateLivesHUD(is1v1 ? 0 : store.data.extraLives);
+    this.updateArrestsHUD(0, !is1v1 && store.getRole() === 'police');
+
+    if (is1v1 && opts.matchInfo) {
+      const opp = opts.matchInfo.opponent || {};
+      const oppIcon = opp.role === 'police' ? '👮' : '🏃';
+      if (el('rival-role-icon')) el('rival-role-icon').textContent = oppIcon;
+      if (el('rival-name')) el('rival-name').textContent = `@${opp.username || 'Rival'}`;
+      if (el('rival-status-dot')) {
+        el('rival-status-dot').className = 'rival-dot alive';
+      }
+      updateRivalHUD(0, { distance: 0, lane: 1, isAlive: true });
+    }
+  },
+
+  update1v1Countdown(num, matchInfo) {
+    const overlay = el('match-countdown-overlay');
+    if (!overlay) return;
+    if (num > 0) {
+      const myRole = matchInfo?.myRole || 'thief';
+      const myIcon = myRole === 'police' ? '👮' : '🏃';
+      const oppIcon = myRole === 'police' ? '🏃' : '👮';
+      const myTag = lb.profile?.username || 'You';
+      const oppTag = matchInfo?.opponent?.username || 'Rival';
+      el('countdown-matchup').textContent = `${myIcon} @${myTag}  VS  ${oppIcon} @${oppTag}`;
+      el('countdown-num').textContent = String(num);
+      el('countdown-num').style.color = num === 1 ? '#ffd13b' : '#19e07e';
+      overlay.classList.remove('hidden');
+    } else {
+      el('countdown-num').textContent = 'GO!';
+      el('countdown-num').style.color = '#19e07e';
+      setTimeout(() => overlay.classList.add('hidden'), 550);
+    }
+  },
+
+  on1v1StateTick(tick) {
+    mp.sendStateTick(tick);
+    updateRivalHUD(tick.distance, mp.opponentState);
+  },
+
+  on1v1LocalCrash(crashInfo) {
+    last1v1LocalStats = crashInfo;
+    mp.reportMyCrash({
+      distance: crashInfo.distance,
+      obstacleIndex: crashInfo.obstacleIndex,
+    });
   },
 
   updateStats(distance, naira) {
@@ -331,10 +393,7 @@ const ui = {
     }
     const playText = el('btn-play-text');
     if (playText) {
-      playText.textContent =
-        store.getRole() === 'police'
-          ? `CHASE AS POLICE • ${city.shortLabel}`
-          : `PLAY AS THIEF • ${city.shortLabel}`;
+      playText.textContent = `SOLO • ${city.shortLabel}`;
     }
     const nextId = CITY_ORDER[(idx + 1) % CITY_ORDER.length];
     const nextCity = getCityConfig(nextId);
@@ -351,6 +410,9 @@ const ui = {
     el('pause-screen').classList.add('hidden');
     el('shop-modal').classList.add('hidden');
     el('casualties-modal').classList.add('hidden');
+    el('queue-modal')?.classList.add('hidden');
+    el('match-result-modal')?.classList.add('hidden');
+    el('match-countdown-overlay')?.classList.add('hidden');
     el('intro-cta-box').classList.remove('hidden');
     el('start-screen').classList.remove('hidden');
     updateRoleAndCharacterUI();
@@ -443,6 +505,12 @@ const ui = {
       city: runCity,
       distance: Math.floor(distance),
       naira: Math.floor(naira),
+      match_mode: 'solo',
+      role_selected: role || store.getRole(),
+      match_result: 'completed',
+      duration_seconds: Math.round(durationSeconds || 0),
+      device_type: telemetry.clientInfo.deviceType,
+      screen_width: telemetry.clientInfo.screenWidth,
     });
     if (lb.hasProfile()) {
       const owned = store.data.owned || {};
@@ -461,6 +529,9 @@ const ui = {
         wallet: store.data.wallet,
         itemsOwned,
         casualties: store.data.casualties,
+        matchMode: 'solo',
+        roleSelected: role || store.getRole(),
+        matchResult: 'solo_end',
       });
       if (submitRes.ok) {
         el('go-rank').textContent = `#${submitRes.rank} / ${submitRes.total_players}`;
@@ -480,6 +551,236 @@ const ui = {
 const canvas = el('game-canvas');
 const game = new LagosRunnerGame(canvas, ui, selectedCityId, store);
 window.__lagosGame = game;
+
+// ==================== 1v1 MULTIPLAYER, RIVAL HUD, CALLOUTS & MINI CHAT ====================
+
+let last1v1LocalStats = null;
+
+function updateRivalHUD(myDist, oppState) {
+  const gapEl = el('rival-gap-pill');
+  const meDot = el('rival-dot-me');
+  const oppDot = el('rival-dot-opp');
+  const statusDot = el('rival-status-dot');
+  if (!gapEl || !meDot || !oppDot) return;
+
+  const oppDist = Number(oppState?.distance || 0);
+  const gap = Math.round(myDist - oppDist);
+
+  if (statusDot) {
+    statusDot.className = `rival-dot ${oppState?.isAlive === false ? 'crashed' : 'alive'}`;
+  }
+
+  if (oppState?.isAlive === false) {
+    gapEl.textContent = 'CRASHED!';
+    gapEl.className = 'rival-gap ahead';
+  } else if (gap > 1) {
+    gapEl.textContent = `+${gap}m`;
+    gapEl.className = 'rival-gap ahead';
+  } else if (gap < -1) {
+    gapEl.textContent = `${gap}m`;
+    gapEl.className = 'rival-gap behind';
+  } else {
+    gapEl.textContent = 'EVEN';
+    gapEl.className = 'rival-gap even';
+  }
+
+  // Smooth relative position markers along the chase track (±60m maps across 10%..90%)
+  const clamped = Math.max(-60, Math.min(60, gap));
+  const offsetPct = (clamped / 60) * 38;
+  meDot.style.left = `${(50 + offsetPct).toFixed(1)}%`;
+  oppDot.style.left = `${(50 - offsetPct).toFixed(1)}%`;
+}
+
+function pushMatchFeedToast(text, { isSelf = false, isChat = false } = {}) {
+  if (!isSelf && game.sfx.calloutsMuted) return;
+  const feed = el('match-feed');
+  if (!feed) return;
+  const node = document.createElement('div');
+  node.className = `feed-toast ${isSelf ? 'self' : ''} ${isChat ? 'chat' : ''}`;
+  node.textContent = text;
+  feed.appendChild(node);
+  while (feed.children.length > 3) {
+    feed.removeChild(feed.firstChild);
+  }
+  setTimeout(() => {
+    if (node.parentNode) node.parentNode.removeChild(node);
+  }, 2650);
+}
+
+async function show1v1MatchResult(result) {
+  game.end1v1Match(result);
+  el('hud').classList.add('hidden');
+  el('match-countdown-overlay')?.classList.add('hidden');
+  el('mini-chat-bar')?.classList.add('hidden');
+
+  const stamp = el('mres-stamp');
+  if (stamp) {
+    stamp.classList.remove('victory-stamp', 'draw-stamp', 'police-stamp');
+    if (result.outcome === 'win') {
+      stamp.textContent = 'VICTORY! 🏆';
+      stamp.classList.add('victory-stamp');
+    } else if (result.outcome === 'draw') {
+      stamp.textContent = 'DRAW! ⚡';
+      stamp.classList.add('draw-stamp');
+    } else {
+      stamp.textContent = 'DEFEAT';
+    }
+  }
+
+  el('mres-reason').textContent = result.reason || 'Match finished!';
+
+  const myRole = result.myRole || 'thief';
+  const oppRole = myRole === 'police' ? 'thief' : 'police';
+  const myDist = Math.max(
+    Math.floor(game.distance || 0),
+    Number(result.finalDistances?.[myRole] || 0)
+  );
+  const oppDist = Number(result.finalDistances?.[oppRole] || mp.opponentState.distance || 0);
+
+  el('mres-me-role').textContent = myRole === 'police' ? '👮 POLICE (YOU)' : '🏃 THIEF (YOU)';
+  el('mres-me-name').textContent = `@${lb.profile?.username || 'You'}`;
+  el('mres-me-dist').textContent = `${myDist}m`;
+
+  el('mres-opp-role').textContent = oppRole === 'police' ? '👮 POLICE' : '🏃 THIEF';
+  el('mres-opp-name').textContent = `@${result.opponent?.username || 'Rival'}`;
+  el('mres-opp-dist').textContent = `${oppDist}m`;
+
+  const bonusNaira = result.outcome === 'win' ? 500 : result.outcome === 'draw' ? 200 : 0;
+  const dur = Math.max(1, Math.round(result.durationSeconds || game.runDuration || 0));
+  el('mres-meta').textContent = `Duration: ${dur}s • Earned: ₦${(
+    Math.floor(game.naira || 0) + bonusNaira
+  ).toLocaleString()}${bonusNaira ? ` (+₦${bonusNaira} bonus)` : ''}`;
+
+  const rStatus = el('mres-rematch-status');
+  if (rStatus) {
+    rStatus.textContent = '';
+    rStatus.classList.add('hidden');
+  }
+  const rematchBtn = el('btn-1v1-rematch');
+  if (rematchBtn) {
+    rematchBtn.disabled = false;
+    rematchBtn.textContent = '⚔️ REMATCH';
+  }
+
+  el('match-result-modal')?.classList.remove('hidden');
+  updateWalletUI();
+
+  // Telemetry & Run Submission (internally flags is_bot_opponent without ever showing "BOT" to user!)
+  const matchMode = result.isBot ? '1v1_bot' : '1v1_human';
+  track('match_1v1_completed', {
+    city: result.city || selectedCityId,
+    match_mode: matchMode,
+    role_selected: myRole,
+    match_result: result.outcome,
+    duration_seconds: dur,
+    distance: myDist,
+    is_bot: Boolean(result.isBot),
+    device_type: telemetry.clientInfo.deviceType,
+    screen_width: telemetry.clientInfo.screenWidth,
+  });
+
+  if (lb.hasProfile()) {
+    const owned = store.data.owned || {};
+    const itemsOwned =
+      (owned.outfits?.length || 0) +
+      (owned.jewelry?.length || 0) +
+      (owned.sneakers?.length || 0) +
+      (owned.vehicles?.length || 0);
+    const roomUuid =
+      result.roomId && !String(result.roomId).startsWith('local_') ? result.roomId : null;
+    await lb.submitRun(myDist, Math.floor(game.naira || 0) + bonusNaira, {
+      city: result.city || selectedCityId,
+      durationSeconds: dur,
+      heatReached: last1v1LocalStats?.heatLevel || game.heatLevel || 1,
+      perksUsed: last1v1LocalStats?.perksUsed || game.perksUsed || 0,
+      bustReason: result.reason || null,
+      sessionId: telemetry.getSessionId(),
+      wallet: store.data.wallet,
+      itemsOwned,
+      casualties: store.data.casualties,
+      matchMode,
+      roleSelected: myRole,
+      matchResult: result.outcome,
+      matchId: roomUuid,
+      isBotOpponent: Boolean(result.isBot),
+    });
+    updatePlayerBadge();
+    telemetry.syncNow();
+  }
+}
+
+const mp = new MultiplayerClient(() => lb.profile, {
+  onQueueTick(secLeft, role) {
+    const oppLabel = role === 'police' ? 'THIEF' : 'POLICE';
+    if (el('queue-role-chip')) {
+      el('queue-role-chip').textContent = role === 'police' ? '👮 QUEUING AS POLICE' : '🏃 QUEUING AS THIEF';
+    }
+    if (el('queue-title')) el('queue-title').textContent = `SEARCHING FOR ${oppLabel}...`;
+    if (el('queue-countdown')) el('queue-countdown').textContent = `${secLeft}s`;
+    const cityCfg = getCityConfig(selectedCityId);
+    if (el('queue-sub')) {
+      el('queue-sub').textContent = `Role-locked 1v1 in ${cityCfg.name} • Shared deterministic track.`;
+    }
+  },
+
+  onMatched(matchPayload) {
+    last1v1LocalStats = null;
+    el('queue-modal')?.classList.add('hidden');
+    el('match-result-modal')?.classList.add('hidden');
+    game.start1v1Match(matchPayload);
+  },
+
+  onOpponentTick(oppState) {
+    updateRivalHUD(game.distance, oppState);
+  },
+
+  onCallout({ id, senderRole, senderName, isSelf }) {
+    const item = QUICK_CALLOUTS.find((c) => c.id === id);
+    if (!item) return;
+    game.sfx.playCalloutStinger(id, !isSelf);
+    const roleIcon = senderRole === 'police' ? '👮' : '🏃';
+    pushMatchFeedToast(`${item.icon} ${roleIcon} @${senderName}: ${item.text}`, { isSelf });
+  },
+
+  onChatMessage({ text, senderRole, senderName, isSelf }) {
+    const roleIcon = senderRole === 'police' ? '👮' : '🏃';
+    pushMatchFeedToast(`💬 ${roleIcon} @${senderName}: ${text}`, { isSelf, isChat: true });
+  },
+
+  onMatchEnd(result) {
+    show1v1MatchResult(result);
+  },
+});
+window.__mpClient = mp;
+
+async function start1v1QueueFlow() {
+  if (!lb.hasProfile()) {
+    openUsernameModal('register');
+    return;
+  }
+  game.unlockAudio();
+  el('queue-error')?.classList.add('hidden');
+  el('match-result-modal')?.classList.add('hidden');
+  el('queue-modal')?.classList.remove('hidden');
+
+  const role = store.getRole();
+  const specs = store.getEquippedSpecs();
+  const charId = role === 'police' ? specs.policeChar?.id : specs.thiefChar?.id;
+
+  const res = await mp.startQueue({
+    role,
+    city: selectedCityId,
+    charId,
+  });
+
+  if (!res.ok && !res.cancelled) {
+    const qErr = el('queue-error');
+    if (qErr) {
+      qErr.textContent = res.error || 'Could not join matchmaking queue.';
+      qErr.classList.remove('hidden');
+    }
+  }
+}
 
 // ==================== CASUALTIES & MILESTONES MODAL ====================
 
@@ -970,6 +1271,124 @@ function handlePlayRequest() {
 }
 
 el('btn-play').addEventListener('click', handlePlayRequest);
+el('btn-find-1v1')?.addEventListener('click', start1v1QueueFlow);
+el('btn-cancel-queue')?.addEventListener('click', async () => {
+  await mp.cancelQueue();
+  el('queue-modal')?.classList.add('hidden');
+});
+
+el('btn-1v1-rematch')?.addEventListener('click', async () => {
+  const btn = el('btn-1v1-rematch');
+  const status = el('mres-rematch-status');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'REQUESTING...';
+  }
+  const res = await mp.requestRematch();
+  if (!res.ok) {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '⚔️ REMATCH';
+    }
+    if (status) {
+      status.textContent = res.error || 'Could not start rematch.';
+      status.style.color = '#ff6b6b';
+      status.classList.remove('hidden');
+    }
+  } else if (res.waitingForOpponent) {
+    if (btn) btn.textContent = 'WAITING FOR RIVAL...';
+    if (status) {
+      status.textContent = '⏳ Rematch requested — waiting for opponent to accept...';
+      status.style.color = '#ffd13b';
+      status.classList.remove('hidden');
+    }
+  }
+});
+
+el('btn-1v1-requeue')?.addEventListener('click', async () => {
+  await mp.leaveAll();
+  game.exit1v1ToMenu();
+  start1v1QueueFlow();
+});
+
+el('btn-1v1-menu')?.addEventListener('click', async () => {
+  await mp.leaveAll();
+  game.exit1v1ToMenu();
+});
+
+// Prevent touch events on Callouts Bar & Mini Chat from triggering canvas swipes/jumps!
+['callouts-bar', 'mini-chat-bar'].forEach((id) => {
+  const node = el(id);
+  if (!node) return;
+  ['touchstart', 'touchmove', 'pointerdown'].forEach((evt) => {
+    node.addEventListener(evt, (e) => e.stopPropagation(), { passive: true });
+  });
+});
+
+// Quick Callout Buttons (1.5s cooldown per tap!)
+el('callouts-bar')
+  ?.querySelectorAll('.callout-btn')
+  .forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const cid = btn.getAttribute('data-callout');
+      const res = mp.sendCallout(cid);
+      if (res.ok) {
+        const allBtns = el('callouts-bar').querySelectorAll('.callout-btn');
+        allBtns.forEach((b) => b.classList.add('on-cooldown'));
+        setTimeout(() => {
+          allBtns.forEach((b) => b.classList.remove('on-cooldown'));
+        }, CALLOUT_COOLDOWN_MS);
+      }
+    });
+  });
+
+// Mute/Unmute Opponent Callouts & Chat Toasts
+el('btn-mute-callouts')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const muted = game.sfx.toggleCalloutsMute();
+  const btn = el('btn-mute-callouts');
+  btn.textContent = muted ? '🔕' : '🔔';
+  btn.classList.toggle('muted-on', muted);
+  if (muted && el('match-feed')) {
+    el('match-feed').innerHTML = '';
+  }
+});
+
+// Collapsible Mini Chat Bar (non-blocking, zero auto-pause!)
+el('btn-toggle-chat')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const bar = el('mini-chat-bar');
+  const open = bar.classList.toggle('hidden') === false;
+  el('btn-toggle-chat').classList.toggle('chat-open', open);
+  if (open) {
+    setTimeout(() => el('mini-chat-input')?.focus(), 40);
+  } else {
+    el('mini-chat-input')?.blur();
+  }
+});
+
+el('btn-chat-close')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  el('mini-chat-bar')?.classList.add('hidden');
+  el('btn-toggle-chat')?.classList.remove('chat-open');
+  el('mini-chat-input')?.blur();
+});
+
+el('mini-chat-bar')?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  const input = el('mini-chat-input');
+  const res = mp.sendChatMessage(input.value);
+  if (res.ok) {
+    input.value = '';
+    el('mini-chat-bar')?.classList.add('hidden');
+    el('btn-toggle-chat')?.classList.remove('chat-open');
+    input.blur();
+  } else if (res.error) {
+    pushMatchFeedToast(`⚠️ ${res.error}`, { isSelf: true, isChat: true });
+  }
+});
 el('btn-retry').addEventListener('click', () => {
   track('run_started', { city: selectedCityId });
   game.restartImmediate();
@@ -1052,8 +1471,15 @@ window.addEventListener('keydown', (e) => {
     game.swipeRight();
   } else if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') {
     e.preventDefault();
-    if (game.state === 'IDLE') handlePlayRequest();
-    else game.jump();
+    if (
+      game.state === 'IDLE' &&
+      el('queue-modal')?.classList.contains('hidden') &&
+      el('match-result-modal')?.classList.contains('hidden')
+    ) {
+      handlePlayRequest();
+    } else {
+      game.jump();
+    }
   } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
     e.preventDefault();
     game.slide();

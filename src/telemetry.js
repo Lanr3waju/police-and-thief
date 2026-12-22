@@ -25,14 +25,20 @@ function detectClientInfo() {
   const ua = navigator.userAgent || '';
   const isTablet = /iPad|Tablet|PlayBook|Silk/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/i.test(ua));
   const isMobile = !isTablet && /Mobi|Android|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
-  const deviceType = isMobile ? 'Mobile' : isTablet ? 'Tablet' : 'Desktop';
 
   let osName = 'Other';
   if (/Android/i.test(ua)) osName = 'Android';
-  else if (/iPhone|iPad|iPod/i.test(ua)) osName = 'iOS';
+  else if (/iPhone|iPad|iPod/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/i.test(ua))) osName = 'iOS';
   else if (/Windows/i.test(ua)) osName = 'Windows';
   else if (/Mac OS X|Macintosh/i.test(ua)) osName = 'macOS';
   else if (/Linux/i.test(ua)) osName = 'Linux';
+
+  let deviceType = 'Desktop';
+  if (isMobile || isTablet) {
+    if (osName === 'iOS') deviceType = 'Mobile iOS';
+    else if (osName === 'Android') deviceType = 'Mobile Android';
+    else deviceType = isTablet ? 'Tablet' : 'Mobile Android';
+  }
 
   let browserName = 'Other';
   if (/Edg\//i.test(ua)) browserName = 'Edge';
@@ -41,7 +47,8 @@ function detectClientInfo() {
   else if (/Chrome\/|CriOS/i.test(ua)) browserName = 'Chrome';
   else if (/Safari\//i.test(ua)) browserName = 'Safari';
 
-  const screenSize = `${window.screen?.width || 0}x${window.screen?.height || 0}`;
+  const screenWidth = Math.round(window.screen?.width || window.innerWidth || 0);
+  const screenSize = `${screenWidth}x${Math.round(window.screen?.height || window.innerHeight || 0)}`;
 
   let referrer = 'Direct';
   try {
@@ -55,6 +62,24 @@ function detectClientInfo() {
     // Keep Direct
   }
 
+  let utmSource = null;
+  let utmMedium = null;
+  let utmCampaign = null;
+  try {
+    const params = new URLSearchParams(window.location.search || '');
+    utmSource = params.get('utm_source') || sessionStorage.getItem('pat_utm_source') || null;
+    utmMedium = params.get('utm_medium') || sessionStorage.getItem('pat_utm_medium') || null;
+    utmCampaign = params.get('utm_campaign') || sessionStorage.getItem('pat_utm_campaign') || null;
+    if (utmSource) sessionStorage.setItem('pat_utm_source', utmSource);
+    if (utmMedium) sessionStorage.setItem('pat_utm_medium', utmMedium);
+    if (utmCampaign) sessionStorage.setItem('pat_utm_campaign', utmCampaign);
+    if (referrer === 'Direct' && utmSource) {
+      referrer = `utm:${utmSource}`;
+    }
+  } catch {
+    // Ignore storage/URL errors
+  }
+
   let timezone = 'UTC';
   try {
     timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -62,7 +87,18 @@ function detectClientInfo() {
     // Keep UTC
   }
 
-  return { deviceType, osName, browserName, screenSize, referrer, timezone };
+  return {
+    deviceType,
+    osName,
+    browserName,
+    screenSize,
+    screenWidth,
+    referrer,
+    utmSource,
+    utmMedium,
+    utmCampaign,
+    timezone,
+  };
 }
 
 function postRpc(fnName, body, keepalive = false) {
@@ -116,7 +152,11 @@ export class TelemetryClient {
         p_os_name: this.clientInfo.osName,
         p_browser_name: this.clientInfo.browserName,
         p_screen_size: this.clientInfo.screenSize,
+        p_screen_width: this.clientInfo.screenWidth,
         p_referrer: this.clientInfo.referrer,
+        p_utm_source: this.clientInfo.utmSource,
+        p_utm_medium: this.clientInfo.utmMedium,
+        p_utm_campaign: this.clientInfo.utmCampaign,
         p_timezone: this.clientInfo.timezone,
         p_city: city || 'lagos',
       });

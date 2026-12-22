@@ -54,6 +54,7 @@ import {
 } from './textures.js';
 import { getCityConfig } from './cities.js';
 import { THIEF_CHARACTERS } from './store.js';
+import { createSeededRng } from './prng.js';
 
 const LANE_X = [-2.8, 0, 2.8];
 
@@ -155,6 +156,14 @@ export class LagosRunnerGame {
     this.suspectCharPerks = this.store?.getEquippedSpecs()?.thiefChar?.perks || {};
     this.copStumbleTimer = 0;
     this.arrestsInRun = 0;
+
+    // 1v1 Multiplayer & Deterministic Shared-Seed State
+    this.matchMode = 'solo'; // 'solo' | '1v1_human' | '1v1_bot'
+    this.matchInfo = null;
+    this.seededRng = null;
+    this.obstacleIndex = 0;
+    this.lastCountdownNum = -1;
+    this.next1v1JunctionDist = 420;
 
     // Police chaser state
     this.policeDist = 3.2;
@@ -785,8 +794,115 @@ export class LagosRunnerGame {
     this.sfx.unlock();
   }
 
+  is1v1() {
+    return this.matchMode !== 'solo';
+  }
+
+  _rand() {
+    return this.seededRng ? this.seededRng() : Math.random();
+  }
+
+  /**
+   * Launch a deterministic 1v1 Match (Human or Bot) on a shared `seed` with server-synced 3-2-1-GO!
+   */
+  start1v1Match(matchPayload) {
+    this.sfx.unlock();
+    this.setGaragePreview(false);
+    this.matchMode = matchPayload.isBot ? '1v1_bot' : '1v1_human';
+    this.matchInfo = matchPayload;
+    this.role = matchPayload.myRole === 'police' ? 'police' : 'thief';
+    if (this.store) {
+      this.store.setRole(this.role);
+      this.bonuses = this.store.getActiveStatBonuses(this.role);
+    }
+    if (matchPayload.city && this.city.id !== matchPayload.city) {
+      this.city = getCityConfig(matchPayload.city);
+      this._buildCityEnvironment();
+    }
+
+    this._resetRunState();
+    this.seededRng = createSeededRng(matchPayload.seed);
+    this.obstacleIndex = 0;
+    this.lastCountdownNum = 4;
+    this.next1v1JunctionDist = 420;
+    this.nextMilestoneDist = 260;
+
+    // Lightweight single-actor 3D render on mobile (rival tracked via HUD meter — zero doubled 3D cost!)
+    this._mountRoleActors();
+    if (this.suspectGroup) this.suspectGroup.visible = false;
+    if (this.role === 'police') {
+      this.police.root.visible = true;
+      this.police.root.rotation.y = Math.PI;
+      this.thief.root.visible = false;
+    } else {
+      this.thief.root.visible = true;
+      this.thief.root.rotation.y = Math.PI;
+      this.thief.laptop.position.set(-0.32, 1.15, 0.08);
+      this.thief.laptop.rotation.set(0.1, Math.PI / 2, 0.25);
+      this.thief.laptop.scale.setScalar(0.75);
+      this.police.root.visible = false;
+    }
+
+    this.camera.position.set(0, 5.4, 8.7);
+    this.camera.lookAt(0, 1.35, -9.5);
+    this.state = 'COUNTDOWN';
+    this.ui.enterGameplayUI({ is1v1: true, matchInfo: matchPayload });
+    if (this.ui.update1v1Countdown) this.ui.update1v1Countdown(3, matchPayload);
+  }
+
+  /**
+   * Authoritative 1v1 end handler called by main.js when server/bot resolves match_end!
+   */
+  end1v1Match(resultPayload) {
+    this.state = 'GAMEOVER';
+    this.sfx.setCityAmbience(false);
+    this.sfx.setRain(false);
+    this.sfx.setVehicleEngine(null);
+    if (resultPayload?.outcome === 'win') {
+      this.sfx.playMilestone();
+      this.sfx.playCalloutStinger('gg', false);
+    } else if (resultPayload?.outcome === 'draw') {
+      this.sfx.playMilestone();
+    } else {
+      this.sfx.playBusted();
+    }
+    if (this.store && this.naira > 0) {
+      const bonus = resultPayload?.outcome === 'win' ? 500 : resultPayload?.outcome === 'draw' ? 200 : 0;
+      this.store.addMoney(this.naira + bonus);
+    }
+  }
+
+  exit1v1ToMenu() {
+    this.matchMode = 'solo';
+    this.matchInfo = null;
+    this.seededRng = null;
+    this.returnToMenu();
+  }
+
+  _trigger1v1Crash(reason, obstacleIndex = 0) {
+    if (this.state !== 'PLAYING') return;
+    this.state = 'RESOLVING';
+    this.sfx.playCrash(true);
+    this._triggerShake(0.45, 0.48);
+    this._spawnCrashScatter(new THREE.Vector3(this.playerX, 1.1, 0), 0xff3b3b, 26);
+    this.sfx.setCityAmbience(false);
+    this.sfx.setVehicleEngine(null);
+    this.ui.on1v1LocalCrash?.({
+      distance: Math.floor(this.distance),
+      naira: this.naira,
+      obstacleIndex: obstacleIndex || this.obstacleIndex,
+      reason,
+      durationSeconds: Math.round(this.runDuration),
+      heatLevel: this.heatLevel,
+      perksUsed: this.perksUsed,
+    });
+  }
+
   startIntro() {
     if (this.state !== 'IDLE') return;
+    this.matchMode = 'solo';
+    this.matchInfo = null;
+    this.seededRng = null;
     this.setGaragePreview(false);
     this.sfx.unlock();
     this.state = 'INTRO';
@@ -797,6 +913,9 @@ export class LagosRunnerGame {
   }
 
   restartImmediate() {
+    this.matchMode = 'solo';
+    this.matchInfo = null;
+    this.seededRng = null;
     this.sfx.unlock();
     this._resetRunState();
     this.state = 'PLAYING';
@@ -815,7 +934,7 @@ export class LagosRunnerGame {
     }
     this.camera.position.set(0, 5.4, 8.7);
     this.camera.lookAt(0, 1.35, -9.5);
-    this.ui.enterGameplayUI();
+    this.ui.enterGameplayUI({ is1v1: false });
     if (this.ui.updateArrestsHUD) this.ui.updateArrestsHUD(this.arrestsInRun, this.role === 'police');
     this.sfx.setCityAmbience(true);
     this.sfx.playPoliceWhistle(0.45);
@@ -823,6 +942,8 @@ export class LagosRunnerGame {
   }
 
   togglePause() {
+    // Auto-pause / pausing is strictly disabled during live 1v1 matches!
+    if (this.is1v1()) return;
     if (this.state === 'PLAYING') {
       this.state = 'PAUSED';
       this.sfx.setCityAmbience(false);
@@ -995,6 +1116,9 @@ export class LagosRunnerGame {
     this.suspectCharPerks = this.store?.getEquippedSpecs()?.thiefChar?.perks || {};
     this.copStumbleTimer = 0;
     this.arrestsInRun = 0;
+    this.obstacleIndex = 0;
+    this.lastCountdownNum = -1;
+    this.next1v1JunctionDist = 420;
     this._endSuspectPerk();
     if (this.suspectGroup) {
       this.suspectGroup.position.set(0, 0, -this.suspectDist);
@@ -1115,24 +1239,30 @@ export class LagosRunnerGame {
     }
 
     const spawnZ = -108;
+    const is1v1 = this.is1v1();
 
-    // Pick a guaranteed reachable escape lane (within 1 swipe of the previous safe lane!)
+    // Pick a guaranteed reachable escape lane (strictly seeded in 1v1!)
     const candidates = [0, 1, 2].filter((l) => Math.abs(l - this.lastSafeLane) <= 1);
-    const safeLane = candidates[Math.floor(Math.random() * candidates.length)];
+    const safeLane = candidates[Math.floor(this._rand() * candidates.length)];
     const otherLanes = [0, 1, 2].filter((l) => l !== safeLane);
     let thisWaveNeededJump = false;
 
-    // Guaranteed milestone vehicle perk (faster cadence in Police mode so both runners battle for rides!)
+    // Guaranteed milestone vehicle perk (strictly deterministic & symmetric in 1v1!)
     if (this.distance >= this.nextMilestoneDist) {
-      const baseStep = this.role === 'police' ? 225 : 300;
-      this.nextMilestoneDist += Math.round(baseStep / (this.bonuses?.vehicleRateMult || 1));
+      if (is1v1) {
+        this.nextMilestoneDist += 280;
+      } else {
+        const baseStep = this.role === 'police' ? 225 : 300;
+        this.nextMilestoneDist += Math.round(baseStep / (this.bonuses?.vehicleRateMult || 1));
+      }
       const types = ['private_jet', 'gle', 'uber', 'okada'];
-      const chosen = types[Math.floor(Math.random() * types.length)];
+      const chosen = types[Math.floor(this._rand() * types.length)];
       this._spawnPickup(chosen, safeLane, spawnZ);
     }
 
-    // ELEVATED RAMP + DANFO BUS-ROOF PARKOUR CHAIN (~28% of standard waves when not in special event!)
-    if (!this.activeEvent && this.activePerk !== 'private_jet' && Math.random() < 0.28) {
+    // ELEVATED RAMP + DANFO BUS-ROOF PARKOUR CHAIN (~28% of standard waves; strictly seeded in 1v1!)
+    const canRamp = is1v1 ? true : !this.activeEvent && this.activePerk !== 'private_jet';
+    if (canRamp && this._rand() < 0.28) {
       const isMicra = this.city.vehicle.primaryKind === 'micra';
       const busHalfZ = isMicra ? 1.85 : 2.48;
       const roofH = isMicra ? 1.8 : 2.52;
@@ -1152,17 +1282,17 @@ export class LagosRunnerGame {
       this._spawnCoinLine(rampLane, bus1AZ + 0.9, 4, false, roofH + 0.95);
 
       // 2. Speed-scaled jumpable roof-to-roof gap onto Bus 2A + Bus 2B (same lane or adjacent ±1 lane!)
-      const gap1 = Math.min(11.5, Math.max(6.0, this.currentSpeed * 0.36));
+      const gap1 = Math.min(11.5, Math.max(6.0, this.baseSpeed * 0.36));
       const bus1BackZ = bus1BZ - busHalfZ;
       const adjacentLanes = rampLane === 1 ? [0, 2] : [1];
       const bus2Lane =
-        Math.random() < 0.5
+        this._rand() < 0.5
           ? rampLane
-          : adjacentLanes[Math.floor(Math.random() * adjacentLanes.length)];
+          : adjacentLanes[Math.floor(this._rand() * adjacentLanes.length)];
 
       // Visual jumping arc of coins over the gap so the jump spot is 100% intuitive!
       const midGapZ = bus1BackZ - gap1 * 0.5;
-      const midGapLane = Math.random() < 0.5 ? rampLane : bus2Lane;
+      const midGapLane = this._rand() < 0.5 ? rampLane : bus2Lane;
       this._spawnSingleCoin(midGapLane, midGapZ + 1.4, roofH + 1.9, false);
       this._spawnSingleCoin(bus2Lane, midGapZ, roofH + 2.35, true);
       this._spawnSingleCoin(bus2Lane, midGapZ - 1.4, roofH + 1.85, false);
@@ -1175,9 +1305,9 @@ export class LagosRunnerGame {
 
       // ~40% of chains: park an adjacent staggered bus beside Bus 2B so players can swipe roof-to-roof sideways too (keeping 3rd lane open!)
       let sideBusLane = -1;
-      if (Math.random() < 0.4) {
+      if (this._rand() < 0.4) {
         const adjSide = bus2Lane === 1 ? [0, 2] : [1];
-        sideBusLane = adjSide[Math.floor(Math.random() * adjSide.length)];
+        sideBusLane = adjSide[Math.floor(this._rand() * adjSide.length)];
         this._spawnObstacle('danfo', sideBusLane, bus2BZ - busHalfZ * 0.5);
         this._spawnCoinLine(sideBusLane, bus2BZ, 3, false, roofH + 0.95);
       }
@@ -1186,11 +1316,11 @@ export class LagosRunnerGame {
       let finalLane = bus2Lane;
 
       // 3. Optional 3rd elevated bus section (either roof-to-roof jump OR adjacent lane bus roof!)
-      if (Math.random() < 0.55) {
-        const gap2 = Math.min(11.5, Math.max(6.0, this.currentSpeed * 0.36));
+      if (this._rand() < 0.55) {
+        const gap2 = Math.min(11.5, Math.max(6.0, this.baseSpeed * 0.36));
         const adj2 = bus2Lane === 1 ? [0, 2] : [1];
         const bus3Lane =
-          Math.random() < 0.55 ? bus2Lane : adj2[Math.floor(Math.random() * adj2.length)];
+          this._rand() < 0.55 ? bus2Lane : adj2[Math.floor(this._rand() * adj2.length)];
         const midGap2Z = chainEndZ - gap2 * 0.5;
         this._spawnSingleCoin(bus3Lane, midGap2Z, roofH + 2.3, true);
 
@@ -1206,7 +1336,7 @@ export class LagosRunnerGame {
       // Street hazard in an unused side lane below so the street stays lively
       const sideLane = otherLanes.find((l) => l !== bus2Lane && l !== finalLane) ?? otherLanes[0];
       if (sideLane !== rampLane) {
-        this._spawnObstacle(Math.random() < 0.5 ? 'keke' : 'hawker', sideLane, bus1AZ - 1.5);
+        this._spawnObstacle(this._rand() < 0.5 ? 'keke' : 'hawker', sideLane, bus1AZ - 1.5);
       }
 
       // Reserve exact clear landing space after the full elevated bus chain!
@@ -1217,32 +1347,32 @@ export class LagosRunnerGame {
       return;
     }
 
-    if (this.activeEvent === 'GO_SLOW') {
+    if (!is1v1 && this.activeEvent === 'GO_SLOW') {
       // 2 lanes jammed with buses/kekes, 1 guaranteed open weave lane!
       otherLanes.forEach((l) => {
-        this._spawnObstacle(Math.random() < 0.65 ? 'danfo' : 'keke', l, spawnZ);
+        this._spawnObstacle(this._rand() < 0.65 ? 'danfo' : 'keke', l, spawnZ);
       });
-      if (Math.random() < 0.5) this._spawnCoinLine(safeLane, spawnZ, 3);
+      if (this._rand() < 0.5) this._spawnCoinLine(safeLane, spawnZ, 3);
       this.lastSafeLane = safeLane;
       this.lastWaveNeededJump = false;
       return;
     }
 
-    if (this.activeEvent === 'FRONT_POLICE') {
+    if (!is1v1 && this.activeEvent === 'FRONT_POLICE') {
       this._spawnObstacle('front_police', otherLanes[0], spawnZ);
-      if (this.heatLevel >= 2 && Math.random() < 0.65) {
+      if (this.heatLevel >= 2 && this._rand() < 0.65) {
         this._spawnObstacle('barrier', otherLanes[1], spawnZ - 1.5);
       }
-      if (Math.random() < 0.45) this._spawnCoinLine(safeLane, spawnZ, 3);
+      if (this._rand() < 0.45) this._spawnCoinLine(safeLane, spawnZ, 3);
       this.lastSafeLane = safeLane;
       this.lastWaveNeededJump = false;
       return;
     }
 
-    if (this.activeEvent === 'OKADA_RUSH') {
+    if (!is1v1 && this.activeEvent === 'OKADA_RUSH') {
       // At most 1–2 lanes get oncoming Okadas, safeLane ALWAYS stays clear!
       this._spawnObstacle('oncoming_okada', otherLanes[0], spawnZ - 10);
-      if (this.heatLevel >= 3 && Math.random() < 0.5) {
+      if (this.heatLevel >= 3 && this._rand() < 0.5) {
         this._spawnObstacle('oncoming_okada', otherLanes[1], spawnZ - 16);
       }
       this.lastSafeLane = safeLane;
@@ -1250,40 +1380,40 @@ export class LagosRunnerGame {
       return;
     }
 
-    if (this.activeEvent === 'HAWKER_CROSS' || this.activeEvent === 'MARKET_BUSTLE') {
+    if (!is1v1 && (this.activeEvent === 'HAWKER_CROSS' || this.activeEvent === 'MARKET_BUSTLE')) {
       // Crossing hawker intercepts you while another lane has a real obstacle!
       this._spawnObstacle('crossing_hawker', otherLanes[0], spawnZ);
-      this._spawnObstacle(Math.random() < 0.5 ? 'suya_stand' : 'keke', otherLanes[1], spawnZ - 2);
-      if (Math.random() < 0.35) this._spawnPickup('suya', safeLane, spawnZ - 4);
+      this._spawnObstacle(this._rand() < 0.5 ? 'suya_stand' : 'keke', otherLanes[1], spawnZ - 2);
+      if (this._rand() < 0.35) this._spawnPickup('suya', safeLane, spawnZ - 4);
       this.lastSafeLane = safeLane;
       this.lastWaveNeededJump = false;
       return;
     }
 
-    if (this.activeEvent === 'NAIRA_RAIN') {
+    if (!is1v1 && this.activeEvent === 'NAIRA_RAIN') {
       // Risk-reward cash drop: ALWAYS paired with real obstacles — NEVER an empty free-money road!
-      this._spawnObstacle(Math.random() < 0.5 ? 'danfo' : 'hawker', otherLanes[0], spawnZ);
-      this._spawnObstacle(Math.random() < 0.5 ? 'barrier' : 'keke', otherLanes[1], spawnZ - 2);
+      this._spawnObstacle(this._rand() < 0.5 ? 'danfo' : 'hawker', otherLanes[0], spawnZ);
+      this._spawnObstacle(this._rand() < 0.5 ? 'barrier' : 'keke', otherLanes[1], spawnZ - 2);
       this._spawnCoinLine(safeLane, spawnZ, 4, true);
       this.lastSafeLane = safeLane;
       this.lastWaveNeededJump = false;
       return;
     }
 
-    if (this.activeEvent === 'SUYA_FEST') {
+    if (!is1v1 && this.activeEvent === 'SUYA_FEST') {
       this._spawnPickup('suya', safeLane, spawnZ);
       this._spawnObstacle('suya_stand', otherLanes[0], spawnZ);
-      if (Math.random() < 0.6) this._spawnObstacle('hawker', otherLanes[1], spawnZ - 2);
+      if (this._rand() < 0.6) this._spawnObstacle('hawker', otherLanes[1], spawnZ - 2);
       this.lastSafeLane = safeLane;
       this.lastWaveNeededJump = false;
       return;
     }
 
-    if (this.activeEvent === 'CHECKPOINT') {
+    if (!is1v1 && this.activeEvent === 'CHECKPOINT') {
       // Fair solvable checkpoint: Patrol Van + Front Officer on 2 lanes, and safeLane is either clear OR a single jumpable barrier (never back-to-back jump wall!)
       this._spawnObstacle('patrol_van', otherLanes[0], spawnZ);
       this._spawnObstacle('front_police', otherLanes[1], spawnZ + 1.5);
-      if (!this.lastWaveNeededJump && Math.random() < 0.65) {
+      if (!this.lastWaveNeededJump && this._rand() < 0.65) {
         this._spawnObstacle('barrier', safeLane, spawnZ + 1.5);
         thisWaveNeededJump = true;
       }
@@ -1292,45 +1422,49 @@ export class LagosRunnerGame {
       return;
     }
 
-    // Standard fairly-escalating Nigerian/Ghanaian street wave (Police Pursuit Mode runs tighter & tougher!)
-    const isCop = this.role === 'police';
-    const blockTwoLanes = isCop
+    // Standard fairly-escalating Nigerian/Ghanaian street wave (strictly symmetric & seeded in 1v1!)
+    const isCop = !is1v1 && this.role === 'police';
+    const blockTwoLanes = is1v1
       ? this.heatLevel >= 2
-        ? Math.random() < 0.44 + this.heatLevel * 0.08
-        : Math.random() < 0.32
+        ? this._rand() < 0.4 + this.heatLevel * 0.08
+        : this._rand() < 0.3
+      : isCop
+      ? this.heatLevel >= 2
+        ? this._rand() < 0.44 + this.heatLevel * 0.08
+        : this._rand() < 0.32
       : this.heatLevel >= 2
-      ? Math.random() < 0.34 + this.heatLevel * 0.07
-      : Math.random() < 0.22;
+      ? this._rand() < 0.34 + this.heatLevel * 0.07
+      : this._rand() < 0.22;
     const lanesToBlock = blockTwoLanes ? otherLanes : [otherLanes[0]];
     const pool = ['danfo', 'keke', 'hawker', 'crossing_hawker', 'suya_stand', 'barrier', 'overhead', 'gutter', 'front_police'];
 
     lanesToBlock.forEach((l, idx) => {
-      let kind = pool[Math.floor(Math.random() * pool.length)];
-      if (kind === 'front_police' && this.heatLevel <= 2 && Math.random() < 0.55) kind = 'barrier';
-      if (kind === 'crossing_hawker' && this.heatLevel === 1 && Math.random() < 0.5) kind = 'hawker';
+      let kind = pool[Math.floor(this._rand() * pool.length)];
+      if (kind === 'front_police' && this.heatLevel <= 2 && this._rand() < 0.55) kind = 'barrier';
+      if (kind === 'crossing_hawker' && this.heatLevel === 1 && this._rand() < 0.5) kind = 'hawker';
       this._spawnObstacle(kind, l, spawnZ - idx * 1.6);
     });
 
-    // At higher heat (3+ for Police, 4+ for Thief), occasionally put a clean single jumpable/slideable obstacle in safeLane
-    const safeHazardHeat = isCop ? 3 : 4;
-    if (this.heatLevel >= safeHazardHeat && !this.lastWaveNeededJump && Math.random() < (isCop ? 0.3 : 0.24)) {
-      const fairType = Math.random() < 0.5 ? 'barrier' : 'overhead';
+    // At higher heat, occasionally put a clean single jumpable/slideable obstacle in safeLane
+    const safeHazardHeat = is1v1 || isCop ? 3 : 4;
+    if (this.heatLevel >= safeHazardHeat && !this.lastWaveNeededJump && this._rand() < (is1v1 || isCop ? 0.28 : 0.24)) {
+      const fairType = this._rand() < 0.5 ? 'barrier' : 'overhead';
       this._spawnObstacle(fairType, safeLane, spawnZ);
       thisWaveNeededJump = true;
     } else {
-      // Balanced earned Naira economy + Character/Garage Vehicle Drop Rate Perk (extra lively in Police Pursuit!)
-      const roll = Math.random();
-      const baseVehRate = isCop ? 0.115 : 0.075;
-      const vehCap = isCop ? 0.19 : 0.14;
-      const vehThreshold = Math.min(vehCap, baseVehRate * (this.bonuses?.vehicleRateMult || 1));
-      const foodChance = isCop ? 0.095 : 0.07;
+      // Strictly identical perk/coin probabilities for both Police & Thief in 1v1!
+      const roll = this._rand();
+      const baseVehRate = is1v1 ? 0.085 : isCop ? 0.115 : 0.075;
+      const vehCap = is1v1 ? 0.085 : isCop ? 0.19 : 0.14;
+      const vehThreshold = is1v1 ? baseVehRate : Math.min(vehCap, baseVehRate * (this.bonuses?.vehicleRateMult || 1));
+      const foodChance = is1v1 ? 0.08 : isCop ? 0.095 : 0.07;
       if (roll < vehThreshold) {
-        const v = ['private_jet', 'gle', 'uber', 'okada'][Math.floor(Math.random() * 4)];
+        const v = ['private_jet', 'gle', 'uber', 'okada'][Math.floor(this._rand() * 4)];
         this._spawnPickup(v, safeLane, spawnZ);
       } else if (roll < vehThreshold + foodChance) {
         this._spawnPickup('suya', safeLane, spawnZ);
       } else if (roll < 0.54) {
-        this._spawnCoinLine(safeLane, spawnZ, 2 + Math.floor(Math.random() * 3));
+        this._spawnCoinLine(safeLane, spawnZ, 2 + Math.floor(this._rand() * 3));
       }
     }
 
@@ -1456,7 +1590,9 @@ export class LagosRunnerGame {
 
     mesh.position.set(LANE_X[lane], 0, z);
     this.scene.add(mesh);
+    this.obstacleIndex++;
     this.obstacles.push({
+      obstacleIndex: this.obstacleIndex,
       kind,
       mesh,
       lane,
@@ -1492,7 +1628,7 @@ export class LagosRunnerGame {
 
   _spawnCoinLine(lane, startZ, count, bigNotes = false, yHeight = 1.08) {
     for (let i = 0; i < count; i++) {
-      const isNote = bigNotes ? Math.random() < 0.45 : Math.random() < 0.12;
+      const isNote = bigNotes ? this._rand() < 0.45 : this._rand() < 0.12;
       const mesh = createNairaCoin(isNote);
       mesh.position.set(LANE_X[lane], yHeight, startZ - i * 2.2);
       this.scene.add(mesh);
@@ -1524,7 +1660,7 @@ export class LagosRunnerGame {
 
   _spawnTJunction() {
     if (this.activeJunction || this.activeShortcut || this.activePerk === 'private_jet') return;
-    const turnSide = Math.random() < 0.5 ? -1 : 1;
+    const turnSide = this._rand() < 0.5 ? -1 : 1;
     const mesh = createTJunctionBlockade(turnSide, this.city);
     mesh.position.set(0, 0, -138);
     this.scene.add(mesh);
@@ -1889,6 +2025,28 @@ export class LagosRunnerGame {
       this._spawnCrashScatter(obs.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), 0x38bdf8, 18);
       obs.mesh.visible = false;
       this._endPerk();
+      return;
+    }
+
+    // In 1v1 Multiplayer: pure first-to-crash skill rule (no extra-life revives or solo stumbles)!
+    if (this.is1v1()) {
+      const isCop1v1 = this.role === 'police';
+      const crashLabel =
+        obs.kind === 'danfo'
+          ? this.city.vehicle.name
+          : obs.kind === 'hawker' || obs.kind === 'crossing_hawker'
+          ? 'a street hawker'
+          : obs.kind === 'suya_stand'
+          ? 'a Suya grill'
+          : obs.kind === 'keke'
+          ? 'a Keke Napep'
+          : obs.kind === 'barrier'
+          ? 'a road barrier'
+          : 'an obstacle';
+      const r = isCop1v1
+        ? `You crashed into ${crashLabel}!`
+        : `You crashed into ${crashLabel}!`;
+      this._trigger1v1Crash(r, obs.obstacleIndex || this.obstacleIndex);
       return;
     }
 
@@ -2562,10 +2720,46 @@ export class LagosRunnerGame {
     if (this.ui.updateArrestsHUD) this.ui.updateArrestsHUD(0, false);
   }
 
+  _updateCountdown(dt) {
+    if (!this.matchInfo) return;
+    const msLeft = this.matchInfo.startAt - Date.now();
+    this.skyDome.userData.uniforms.uTime.value = this.elapsed;
+
+    // Ready-stance bounce while counting down 3-2-1-GO!
+    const activeRig = this._activePlayerRig();
+    if (activeRig) {
+      activeRig.bodyPivot.position.y = Math.abs(Math.sin(this.elapsed * 8)) * 0.06;
+    }
+    this.camera.position.lerp(new THREE.Vector3(0, 5.4, 8.7), dt * 6);
+    this.camera.lookAt(0, 1.35, -9.5);
+
+    if (msLeft > 0) {
+      const num = Math.min(3, Math.ceil(msLeft / 1000));
+      if (num !== this.lastCountdownNum) {
+        this.lastCountdownNum = num;
+        this.sfx.playCalloutStinger('countdown_tick', false);
+        this.ui.update1v1Countdown?.(num, this.matchInfo);
+      }
+      return;
+    }
+
+    this.lastCountdownNum = 0;
+    this.sfx.playCalloutStinger('countdown_go', false);
+    this.sfx.playPoliceWhistle(0.42);
+    this.ui.update1v1Countdown?.(0, this.matchInfo);
+    this.state = 'PLAYING';
+    this.sfx.setCityAmbience(true);
+  }
+
   _updatePlaying(dt) {
-    // 1. Toned-down, smooth difficulty curve + balanced Character & Outfit Speed Micro-Perk (+ brisker Police Pursuit pace!)
-    const rolePace = this.role === 'police' ? 1.07 : 1.0;
-    this.baseSpeed = Math.min(34.5, 16.8 + this.distance * 0.0068) * rolePace * (this.bonuses?.speedMult || 1);
+    const is1v1 = this.is1v1();
+    // 1. Smooth difficulty curve (strictly symmetric base speed in 1v1 for fair Police vs Thief races!)
+    if (is1v1) {
+      this.baseSpeed = Math.min(33.0, 16.8 + this.distance * 0.0068);
+    } else {
+      const rolePace = this.role === 'police' ? 1.07 : 1.0;
+      this.baseSpeed = Math.min(34.5, 16.8 + this.distance * 0.0068) * rolePace * (this.bonuses?.speedMult || 1);
+    }
     let perkSpeedBonus = 0;
     if (this.activePerk === 'private_jet') perkSpeedBonus = 13.5;
     else if (this.activePerk === 'gle') perkSpeedBonus = 10.0;
@@ -2686,8 +2880,8 @@ export class LagosRunnerGame {
       this.skyCoinTimer -= dt;
       if (this.skyCoinTimer <= 0) {
         this.skyCoinTimer = 0.42;
-        const skyLane = Math.floor(Math.random() * 3);
-        this._spawnCoinLine(skyLane, -62, 4, Math.random() < 0.45, 7.0);
+        const skyLane = Math.floor(this._rand() * 3);
+        this._spawnCoinLine(skyLane, -62, 4, this._rand() < 0.45, 7.0);
       }
     } else {
       // Compute dynamic ground / ramp / Danfo bus-roof elevation under the runner using CURRENT-frame o.z!
@@ -2812,8 +3006,21 @@ export class LagosRunnerGame {
       }
     }
 
-    // 3. Rival Counterpart: Police Chasing Behind (Thief Role) OR AI Suspect Fleeing Ahead (Police Role)!
-    if (this.role === 'police') {
+    // 3. Rival Counterpart: Lightweight HUD sync in 1v1 (no 2nd 3D rig!), or Solo Police/Thief chase!
+    if (is1v1) {
+      this.ui.on1v1StateTick?.({
+        distance: this.distance,
+        lane: this.lane,
+        isAlive: true,
+      });
+      if (this.role === 'police') {
+        this.policeSirenLight.intensity = this.isBlackout ? 3.2 : 1.4;
+        this.policeSirenLight.color.setHex(Math.floor(this.elapsed * 9) % 2 === 0 ? 0xff2222 : 0x2277ff);
+        this.policeSirenLight.position.set(this.playerX, this.playerY + 2.2, 0.5);
+      } else {
+        this.policeSirenLight.intensity = 0;
+      }
+    } else if (this.role === 'police') {
       if (this.copStumbleTimer > 0) this.copStumbleTimer = Math.max(0, this.copStumbleTimer - dt);
       this._updateAISuspect(dt, isFlying);
       if (!this.activePerk) {
@@ -2921,26 +3128,28 @@ export class LagosRunnerGame {
       }
     }
 
-    // 5. Random Events, Rain, Lightning & NEPA Blackout Lighting!
-    if (this.activeEvent) {
-      this.activeEventTimer -= dt;
-      if (this.activeEventTimer <= 0) {
-        if (this.activeEvent === 'LAGOS_RAIN') {
-          this.isRaining = false;
-          this.rainPoints.visible = false;
-          this.sfx.setRain(false);
-        } else if (this.activeEvent === 'NEPA_BLACKOUT') {
-          this.isBlackout = false;
-          this.sfx.playPowerOutage(true);
-          this.sfx.playVoice('nepa_on', true, 0);
+    // 5. Random Events, Rain, Lightning & NEPA Blackout Lighting (disabled in 1v1 so obstacle PRNG stays 100% deterministic!)
+    if (!is1v1) {
+      if (this.activeEvent) {
+        this.activeEventTimer -= dt;
+        if (this.activeEventTimer <= 0) {
+          if (this.activeEvent === 'LAGOS_RAIN') {
+            this.isRaining = false;
+            this.rainPoints.visible = false;
+            this.sfx.setRain(false);
+          } else if (this.activeEvent === 'NEPA_BLACKOUT') {
+            this.isBlackout = false;
+            this.sfx.playPowerOutage(true);
+            this.sfx.playVoice('nepa_on', true, 0);
+          }
+          this.activeEvent = null;
         }
-        this.activeEvent = null;
-      }
-    } else {
-      this.eventTimer -= dt;
-      if (this.eventTimer <= 0) {
-        this._triggerRandomEvent();
-        this.eventTimer = Math.max(7.5, 13.5 - this.heatLevel * 1.0) + Math.random() * 3.5;
+      } else {
+        this.eventTimer -= dt;
+        if (this.eventTimer <= 0) {
+          this._triggerRandomEvent();
+          this.eventTimer = Math.max(7.5, 13.5 - this.heatLevel * 1.0) + Math.random() * 3.5;
+        }
       }
     }
 
@@ -3023,11 +3232,13 @@ export class LagosRunnerGame {
       this.rainPoints.geometry.attributes.position.needsUpdate = true;
     }
 
-    // 6. Shortcut gates & T-Junction Complete Police Blockades!
-    this.shortcutTimer -= dt;
-    if (this.shortcutTimer <= 0 && !this.activeShortcut && !this.activeJunction && !isFlying) {
-      this._spawnShortcutGate();
-      this.shortcutTimer = 28 + Math.random() * 14;
+    // 6. Shortcut gates (Solo only) & T-Junction Complete Police Blockades (distance-seeded in 1v1!)
+    if (!is1v1) {
+      this.shortcutTimer -= dt;
+      if (this.shortcutTimer <= 0 && !this.activeShortcut && !this.activeJunction && !isFlying) {
+        this._spawnShortcutGate();
+        this.shortcutTimer = 28 + Math.random() * 14;
+      }
     }
 
     if (this.activeShortcut) {
@@ -3039,11 +3250,18 @@ export class LagosRunnerGame {
       }
     }
 
-    // T-Junction Complete 3-Lane Police Blockade (Swipe Left/Right into new city district!)
-    this.junctionTimer -= dt;
-    if (this.junctionTimer <= 0 && !this.activeJunction && !this.activeShortcut && !isFlying) {
-      this._spawnTJunction();
-      this.junctionTimer = 36 + Math.random() * 14;
+    // T-Junction Complete 3-Lane Police Blockade (distance-synced in 1v1 so both players hit identical turns!)
+    if (is1v1) {
+      if (this.distance >= this.next1v1JunctionDist && !this.activeJunction && !isFlying) {
+        this.next1v1JunctionDist += 480;
+        this._spawnTJunction();
+      }
+    } else {
+      this.junctionTimer -= dt;
+      if (this.junctionTimer <= 0 && !this.activeJunction && !this.activeShortcut && !isFlying) {
+        this._spawnTJunction();
+        this.junctionTimer = 36 + Math.random() * 14;
+      }
     }
 
     if (this.activeJunction) {
@@ -3063,10 +3281,14 @@ export class LagosRunnerGame {
       if (!this.activeJunction.turned && this.activeJunction.z >= 1.2) {
         if (isFlying || this.invincibleTimer > 0) {
           this.activeJunction.turned = true;
-          if (this.role === 'police' && this.suspectGroup) {
+          if (!is1v1 && this.role === 'police' && this.suspectGroup) {
             this.suspectGroup.visible = true;
             this.suspectGroup.rotation.set(0, 0, 0);
           }
+        } else if (is1v1) {
+          const dirWord = this.activeJunction.turnSide < 0 ? 'LEFT' : 'RIGHT';
+          this._trigger1v1Crash(`Missed the ${dirWord} turn at the Police Barricade!`, this.obstacleIndex);
+          return;
         } else if (this._tryExtraLifeRevive()) {
           this.scene.remove(this.activeJunction.mesh);
           this.activeJunction = null;
@@ -3088,19 +3310,20 @@ export class LagosRunnerGame {
       if (this.activeJunction && this.activeJunction.z > 22) {
         this.scene.remove(this.activeJunction.mesh);
         this.activeJunction = null;
-        if (this.role === 'police' && this.suspectGroup) {
+        if (!is1v1 && this.role === 'police' && this.suspectGroup) {
           this.suspectGroup.visible = true;
           this.suspectGroup.rotation.set(0, 0, 0);
         }
       }
     }
 
-    // 7. Distance-based wave spawning: slightly tighter & faster-paced in Police Pursuit Mode!
+    // 7. Distance-based wave spawning: strictly identical gap in 1v1!
     this.distSinceLastWave += dz;
-    const minWaveGap =
-      this.role === 'police'
-        ? Math.max(17.5, 25.5 - this.heatLevel * 1.45)
-        : Math.max(19.5, 27.5 - this.heatLevel * 1.4);
+    const minWaveGap = is1v1
+      ? Math.max(18.5, 26.5 - this.heatLevel * 1.4)
+      : this.role === 'police'
+      ? Math.max(17.5, 25.5 - this.heatLevel * 1.45)
+      : Math.max(19.5, 27.5 - this.heatLevel * 1.4);
     if (this.distSinceLastWave >= minWaveGap) {
       this.distSinceLastWave = 0;
       this._spawnWave();
@@ -3153,8 +3376,9 @@ export class LagosRunnerGame {
       p.mesh.position.z = p.z;
       p.mesh.rotation.y += dt * 3.4;
 
-      // AI Thief steals road perks (GLE, Uber, Okada, Private Jet, Spicy Street Food) if he hits them first!
+      // AI Thief steals road perks in Solo Police mode only (in 1v1, each player runs on their own instance!)
       if (
+        !is1v1 &&
         this.role === 'police' &&
         !p.collected &&
         p.type !== 'coin' &&
@@ -3322,6 +3546,8 @@ export class LagosRunnerGame {
       }
     } else if (this.state === 'INTRO') {
       this._updateIntro(dt);
+    } else if (this.state === 'COUNTDOWN') {
+      this._updateCountdown(dt);
     } else if (this.state === 'PLAYING') {
       this._updatePlaying(dt);
     }
