@@ -1638,6 +1638,19 @@ el('btn-retry').addEventListener('click', () => {
   track('run_started', { city: selectedCityId });
   game.restartImmediate();
 });
+el('btn-return-home-go')?.addEventListener('click', () => {
+  game.returnToMenu();
+  updateRoleAndCharacterUI();
+  updateWalletUI();
+  mp.fetchLobbyStatus();
+});
+el('btn-return-home-pause')?.addEventListener('click', () => {
+  el('pause-screen')?.classList.add('hidden');
+  game.returnToMenu();
+  updateRoleAndCharacterUI();
+  updateWalletUI();
+  mp.fetchLobbyStatus();
+});
 el('btn-change-city-go').addEventListener('click', () => {
   game.returnToMenu();
   openCitiesModal();

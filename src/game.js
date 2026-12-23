@@ -754,6 +754,9 @@ export class LagosRunnerGame {
   }
 
   returnToMenu() {
+    this.matchMode = 'solo';
+    this.matchInfo = null;
+    this.seededRng = null;
     this._resetRunState();
     this.state = 'IDLE';
     this.sfx.setCityAmbience(false);
@@ -763,8 +766,8 @@ export class LagosRunnerGame {
     this.thief.laptop.position.set(0, 1.25, 0.44);
     this.thief.laptop.rotation.set(0, 0, 0);
     this.thief.laptop.scale.setScalar(1);
-    this.camera.position.set(0.45, 1.55, 3.6);
-    this.camera.lookAt(0, 0.72, 0);
+    this.camera.position.set(0.35, 1.66, 3.92);
+    this.camera.lookAt(0, 0.94, 0);
     this._setLobbyStageActive(true);
     if (this.ui.showStartMenu) this.ui.showStartMenu();
   }
@@ -1096,12 +1099,13 @@ export class LagosRunnerGame {
 
   swipeLeft() {
     if (this.state !== 'PLAYING') return;
-    // T-Junction Left Turn check (works from ANY lane in the generous approach window!)
+    // T-Junction Left Turn check (speed-scaled approach window so Heat 4–5 turns stay crisp!)
+    const jWindow = -32 - Math.max(0, (this.currentSpeed - 24) * 0.65);
     if (
       this.activeJunction &&
       !this.activeJunction.turned &&
       this.activeJunction.turnSide === -1 &&
-      this.activeJunction.z > -32 &&
+      this.activeJunction.z > jWindow &&
       this.activeJunction.z < 4.5
     ) {
       this._executeTJunctionTurn();
@@ -1112,7 +1116,7 @@ export class LagosRunnerGame {
       !this.activeShortcut.triggered &&
       this.activeShortcut.side === -1 &&
       this.lane === 0 &&
-      this.activeShortcut.z > -16 &&
+      this.activeShortcut.z > -16 - Math.max(0, (this.currentSpeed - 24) * 0.35) &&
       this.activeShortcut.z < 4
     ) {
       this._triggerShortcut(this.activeShortcut);
@@ -1126,12 +1130,13 @@ export class LagosRunnerGame {
 
   swipeRight() {
     if (this.state !== 'PLAYING') return;
-    // T-Junction Right Turn check (works from ANY lane in the generous approach window!)
+    // T-Junction Right Turn check (speed-scaled approach window so Heat 4–5 turns stay crisp!)
+    const jWindow = -32 - Math.max(0, (this.currentSpeed - 24) * 0.65);
     if (
       this.activeJunction &&
       !this.activeJunction.turned &&
       this.activeJunction.turnSide === 1 &&
-      this.activeJunction.z > -32 &&
+      this.activeJunction.z > jWindow &&
       this.activeJunction.z < 4.5
     ) {
       this._executeTJunctionTurn();
@@ -1142,7 +1147,7 @@ export class LagosRunnerGame {
       !this.activeShortcut.triggered &&
       this.activeShortcut.side === 1 &&
       this.lane === 2 &&
-      this.activeShortcut.z > -16 &&
+      this.activeShortcut.z > -16 - Math.max(0, (this.currentSpeed - 24) * 0.35) &&
       this.activeShortcut.z < 4
     ) {
       this._triggerShortcut(this.activeShortcut);
@@ -1167,11 +1172,12 @@ export class LagosRunnerGame {
   slide() {
     if (this.state !== 'PLAYING') return;
     if (this.activePerk === 'gle' || this.activePerk === 'uber' || this.activePerk === 'private_jet') return;
+    const speedScale = Math.pow(Math.max(1, this.currentSpeed / 17.5), 0.72);
     if (!this.isGrounded) {
-      this.playerVy = -28;
+      this.playerVy = -32 * speedScale;
     }
     this.isSliding = true;
-    this.slideTimer = 0.62;
+    this.slideTimer = Math.max(0.36, 0.62 * (20 / Math.max(20, this.currentSpeed)));
     this.sfx.playSlide();
   }
 
@@ -1247,7 +1253,7 @@ export class LagosRunnerGame {
     this.arrestsInRun = 0;
     this.obstacleIndex = 0;
     this.lastCountdownNum = -1;
-    this.next1v1JunctionDist = 420;
+    this.next1v1JunctionDist = 360;
     this.rival1v1State = { distance: 0, lane: 1, isAlive: true, crashBurstDone: false };
     this._endSuspectPerk();
     if (this.suspectGroup) {
@@ -1255,11 +1261,12 @@ export class LagosRunnerGame {
       this.suspectGroup.rotation.set(0, 0, 0);
     }
 
-    this.baseSpeed = 16.8 * (this.bonuses?.speedMult || 1);
+    this.baseSpeed = this.is1v1() ? 17.2 : 17.2 * (this.bonuses?.speedMult || 1);
     this.currentSpeed = this.baseSpeed;
     this.heatLevel = 1;
+    this.ui.setHeat(1);
     this.perksUsed = 0;
-    this.nextMilestoneDist = Math.round(260 / (this.bonuses?.vehicleRateMult || 1));
+    this.nextMilestoneDist = this.is1v1() ? 300 : Math.round(280 / (this.bonuses?.vehicleRateMult || 1));
     this.zoneIndex = 0;
 
     this.policeDist = 3.6;
@@ -1368,10 +1375,12 @@ export class LagosRunnerGame {
       return;
     }
 
-    const spawnZ = -108;
+    // Scale spawn sightline cleanly with speed so skilled players always have ~3s of readable track at Heat 4–5!
+    const spawnZ = -108 - Math.max(0, (this.currentSpeed - 24) * 1.45);
     const is1v1 = this.is1v1();
+    const heat = this.heatLevel;
 
-    // Pick a guaranteed reachable escape lane (strictly seeded in 1v1!)
+    // Pick a guaranteed reachable escape lane within ±1 swipe (strictly seeded in 1v1!)
     const candidates = [0, 1, 2].filter((l) => Math.abs(l - this.lastSafeLane) <= 1);
     const safeLane = candidates[Math.floor(this._rand() * candidates.length)];
     const otherLanes = [0, 1, 2].filter((l) => l !== safeLane);
@@ -1380,9 +1389,9 @@ export class LagosRunnerGame {
     // Guaranteed milestone vehicle perk (strictly deterministic & symmetric in 1v1!)
     if (this.distance >= this.nextMilestoneDist) {
       if (is1v1) {
-        this.nextMilestoneDist += 280;
+        this.nextMilestoneDist += 320;
       } else {
-        const baseStep = this.role === 'police' ? 225 : 300;
+        const baseStep = this.role === 'police' ? 270 : 340;
         this.nextMilestoneDist += Math.round(baseStep / (this.bonuses?.vehicleRateMult || 1));
       }
       const types = ['private_jet', 'gle', 'uber', 'okada'];
@@ -1390,9 +1399,10 @@ export class LagosRunnerGame {
       this._spawnPickup(chosen, safeLane, spawnZ);
     }
 
-    // ELEVATED RAMP + DANFO BUS-ROOF PARKOUR CHAIN (~28% of standard waves; strictly seeded in 1v1!)
+    // ELEVATED RAMP + DANFO BUS-ROOF PARKOUR CHAIN (slightly rarer at Heat 4–5 so high-speed street reflex dominates!)
     const canRamp = is1v1 ? true : !this.activeEvent && this.activePerk !== 'private_jet';
-    if (canRamp && this._rand() < 0.28) {
+    const rampChance = heat >= 4 ? 0.16 : 0.24;
+    if (canRamp && this._rand() < rampChance) {
       const isMicra = this.city.vehicle.primaryKind === 'micra';
       const busHalfZ = isMicra ? 1.85 : 2.48;
       const roofH = isMicra ? 1.8 : 2.52;
@@ -1552,49 +1562,98 @@ export class LagosRunnerGame {
       return;
     }
 
-    // Standard fairly-escalating Nigerian/Ghanaian street wave (strictly symmetric & seeded in 1v1!)
+    // HEAT 3–5 SEEDED HIGH-INTENSITY SURPRISE WAVES (runs identically in BOTH Solo AND deterministic 1v1!)
+    // Always preserves a mathematically solvable safeLane (clear or single jump/slide when !lastWaveNeededJump).
+    const surpriseChance = heat === 3 ? 0.18 : heat === 4 ? 0.26 : heat >= 5 ? 0.34 : 0;
+    if (surpriseChance > 0 && this._rand() < surpriseChance) {
+      const sType = this._rand();
+      if (sType < 0.36) {
+        // ONCOMING OKADA BLITZ: speeding okada(s) zooming down blocked lanes!
+        this._spawnObstacle('oncoming_okada', otherLanes[0], spawnZ - 14);
+        if (heat >= 4 && this._rand() < 0.65) {
+          this._spawnObstacle('oncoming_okada', otherLanes[1], spawnZ - 21);
+        } else {
+          this._spawnObstacle(this._rand() < 0.5 ? 'front_police' : 'danfo', otherLanes[1], spawnZ - 2);
+        }
+        if (heat >= 4 && !this.lastWaveNeededJump && this._rand() < (heat >= 5 ? 0.55 : 0.38)) {
+          this._spawnObstacle(this._rand() < 0.55 ? 'barrier' : 'overhead', safeLane, spawnZ);
+          thisWaveNeededJump = true;
+        } else if (this._rand() < 0.4) {
+          this._spawnCoinLine(safeLane, spawnZ, 3, heat >= 4);
+        }
+      } else if (sType < 0.70) {
+        // POLICE AMBUSH CHECKPOINT: Patrol Van + Sprinting Front Officer + optional single jump/slide escape!
+        this._spawnObstacle('patrol_van', otherLanes[0], spawnZ);
+        this._spawnObstacle('front_police', otherLanes[1], spawnZ - 2.5);
+        if (!this.lastWaveNeededJump && this._rand() < (heat >= 5 ? 0.72 : heat === 4 ? 0.58 : 0.42)) {
+          const escapeKind = this._rand() < 0.5 ? 'barrier' : 'overhead';
+          this._spawnObstacle(escapeKind, safeLane, spawnZ + 0.8);
+          thisWaveNeededJump = true;
+        }
+      } else {
+        // STREET CHAOS INTERCEPT: Active crossing hawker + fast traffic + jump/slide pressure!
+        this._spawnObstacle('crossing_hawker', otherLanes[0], spawnZ);
+        this._spawnObstacle(this._rand() < 0.55 ? 'oncoming_okada' : 'keke', otherLanes[1], spawnZ - (heat >= 4 ? 12 : 3));
+        if (!this.lastWaveNeededJump && this._rand() < (heat >= 5 ? 0.55 : 0.35)) {
+          this._spawnObstacle(this._rand() < 0.5 ? 'gutter' : 'overhead', safeLane, spawnZ - 1);
+          thisWaveNeededJump = true;
+        } else if (this._rand() < 0.35) {
+          this._spawnPickup('suya', safeLane, spawnZ - 3);
+        }
+      }
+      this.lastSafeLane = safeLane;
+      this.lastWaveNeededJump = thisWaveNeededJump;
+      return;
+    }
+
+    // Standard Heat 1–5 escalating street wave (strictly symmetric & seeded in 1v1!)
+    // Heat 1: Fair | Heat 2: Step-up | Heat 3: Brisk + surprises | Heat 4: Difficult | Heat 5: Very Difficult (never impossible!)
     const isCop = !is1v1 && this.role === 'police';
-    const blockTwoLanes = is1v1
-      ? this.heatLevel >= 2
-        ? this._rand() < 0.4 + this.heatLevel * 0.08
-        : this._rand() < 0.3
-      : isCop
-      ? this.heatLevel >= 2
-        ? this._rand() < 0.44 + this.heatLevel * 0.08
-        : this._rand() < 0.32
-      : this.heatLevel >= 2
-      ? this._rand() < 0.34 + this.heatLevel * 0.07
-      : this._rand() < 0.22;
+    const twoLaneChances = [0.30, 0.56, 0.74, 0.88, 0.96];
+    const baseTwoChance = twoLaneChances[Math.min(4, Math.max(0, heat - 1))] + (isCop && heat <= 2 ? 0.04 : 0);
+    const blockTwoLanes = this._rand() < Math.min(0.97, baseTwoChance);
     const lanesToBlock = blockTwoLanes ? otherLanes : [otherLanes[0]];
-    const pool = ['danfo', 'keke', 'hawker', 'crossing_hawker', 'suya_stand', 'barrier', 'overhead', 'gutter', 'front_police'];
+
+    const pool =
+      heat === 1
+        ? ['danfo', 'keke', 'hawker', 'suya_stand', 'barrier', 'overhead', 'gutter']
+        : heat === 2
+        ? ['danfo', 'keke', 'hawker', 'crossing_hawker', 'suya_stand', 'barrier', 'overhead', 'gutter', 'front_police']
+        : heat === 3
+        ? ['danfo', 'keke', 'crossing_hawker', 'suya_stand', 'barrier', 'overhead', 'gutter', 'front_police', 'patrol_van', 'oncoming_okada']
+        : ['danfo', 'keke', 'crossing_hawker', 'front_police', 'front_police', 'patrol_van', 'oncoming_okada', 'oncoming_okada', 'barrier', 'overhead', 'gutter'];
 
     lanesToBlock.forEach((l, idx) => {
-      let kind = pool[Math.floor(this._rand() * pool.length)];
-      if (kind === 'front_police' && this.heatLevel <= 2 && this._rand() < 0.55) kind = 'barrier';
-      if (kind === 'crossing_hawker' && this.heatLevel === 1 && this._rand() < 0.5) kind = 'hawker';
-      this._spawnObstacle(kind, l, spawnZ - idx * 1.6);
+      const kind = pool[Math.floor(this._rand() * pool.length)];
+      const stagger = idx * (heat >= 4 ? 1.2 + this._rand() * 1.8 : 1.6);
+      // Spawn speeding oncoming Okadas further back so their extra velocity lands cleanly in wave rhythm!
+      const extraLead = kind === 'oncoming_okada' ? 14 : 0;
+      this._spawnObstacle(kind, l, spawnZ - stagger - extraLead);
     });
 
-    // At higher heat, occasionally put a clean single jumpable/slideable obstacle in safeLane
-    const safeHazardHeat = is1v1 || isCop ? 3 : 4;
-    if (this.heatLevel >= safeHazardHeat && !this.lastWaveNeededJump && this._rand() < (is1v1 || isCop ? 0.28 : 0.24)) {
-      const fairType = this._rand() < 0.5 ? 'barrier' : 'overhead';
+    // Safe-lane jump/slide action hazard (guaranteed single clean action, NEVER back-to-back jump walls!)
+    const safeHazardChances = [0, 0.14, 0.32, 0.48, 0.60];
+    const safeHazardProb = safeHazardChances[Math.min(4, Math.max(0, heat - 1))];
+    if (safeHazardProb > 0 && !this.lastWaveNeededJump && this._rand() < safeHazardProb) {
+      const rHaz = this._rand();
+      const fairType = rHaz < 0.42 ? 'barrier' : rHaz < 0.78 ? 'overhead' : 'gutter';
       this._spawnObstacle(fairType, safeLane, spawnZ);
       thisWaveNeededJump = true;
     } else {
       // Strictly identical perk/coin probabilities for both Police & Thief in 1v1!
       const roll = this._rand();
-      const baseVehRate = is1v1 ? 0.085 : isCop ? 0.115 : 0.075;
-      const vehCap = is1v1 ? 0.085 : isCop ? 0.19 : 0.14;
+      const heatPerkScale = heat >= 5 ? 0.78 : heat === 4 ? 0.88 : 1.0;
+      const baseVehRate = (is1v1 ? 0.068 : isCop ? 0.092 : 0.062) * heatPerkScale;
+      const vehCap = is1v1 ? 0.068 : isCop ? 0.15 : 0.115;
       const vehThreshold = is1v1 ? baseVehRate : Math.min(vehCap, baseVehRate * (this.bonuses?.vehicleRateMult || 1));
-      const foodChance = is1v1 ? 0.08 : isCop ? 0.095 : 0.07;
+      const foodChance = (is1v1 ? 0.065 : isCop ? 0.08 : 0.06) * heatPerkScale;
       if (roll < vehThreshold) {
         const v = ['private_jet', 'gle', 'uber', 'okada'][Math.floor(this._rand() * 4)];
         this._spawnPickup(v, safeLane, spawnZ);
       } else if (roll < vehThreshold + foodChance) {
         this._spawnPickup('suya', safeLane, spawnZ);
-      } else if (roll < 0.54) {
-        this._spawnCoinLine(safeLane, spawnZ, 2 + Math.floor(this._rand() * 3));
+      } else if (roll < 0.50) {
+        this._spawnCoinLine(safeLane, spawnZ, 2 + Math.floor(this._rand() * 3), heat >= 4);
       }
     }
 
@@ -1701,7 +1760,7 @@ export class LagosRunnerGame {
         halfX = 0.72;
         jumpable = true;
         heavy = true;
-        extraSpeed = 3.8;
+        extraSpeed = 3.2 + this.heatLevel * 1.1;
         this.sfx.playAlert();
         break;
       case 'oncoming_okada':
@@ -1711,7 +1770,7 @@ export class LagosRunnerGame {
         halfZ = 1.05;
         halfX = 0.62;
         heavy = true;
-        extraSpeed = 11.0;
+        extraSpeed = 10.5 + this.heatLevel * 2.2;
         break;
       default:
         mesh = createRoadBarrier();
@@ -1865,7 +1924,8 @@ export class LagosRunnerGame {
     this._endPerk();
     this.activePerk = type;
     this.perksUsed++;
-    const durMult = this.bonuses?.perkDurMult || 1;
+    const heatDurScale = this.heatLevel >= 5 ? 0.8 : this.heatLevel === 4 ? 0.9 : 1.0;
+    const durMult = (this.is1v1() ? 1 : this.bonuses?.perkDurMult || 1) * heatDurScale;
     const activeRig = this._activePlayerRig();
     const isCop = this.role === 'police';
 
@@ -2414,8 +2474,9 @@ export class LagosRunnerGame {
     }
 
     if (dangerInLane && this.suspectDecisionCd <= 0) {
-      // Competitive AI: sharp dodging under normal runs, slight realistic human slip when heavily pressured!
-      const pressureSlip = this.suspectDist < 4.2 ? 0.085 : 0.032 + this.heatLevel * 0.011;
+      // Competitive AI: sharper dodging at Heat 4–5 so high-heat Solo Police chases stay intense!
+      const baseSlip = this.heatLevel >= 5 ? 0.028 : this.heatLevel === 4 ? 0.036 : 0.044;
+      const pressureSlip = this.suspectDist < 4.2 ? baseSlip + 0.045 : baseSlip;
       if (Math.random() > pressureSlip) {
         const obs = dangerInLane.o;
         if (obs.slideable && !suspectInVehicle && this.suspectY <= 0.15 && dangerInLane.distAhead < 7.6) {
@@ -3120,14 +3181,39 @@ export class LagosRunnerGame {
     this.sfx.setCityAmbience(true);
   }
 
+  _computeHeatLevel(dist) {
+    if (dist < 260) return 1;
+    if (dist < 580) return 2;
+    if (dist < 950) return 3;
+    if (dist < 1400) return 4;
+    return 5;
+  }
+
+  /**
+   * Piecewise-smooth Heat 1–5 velocity curve (shared by Solo & symmetric 1v1):
+   * - Heat 1 (0–260m):      17.2 -> 20.4 (Fair warm-up)
+   * - Heat 2 (260–580m):    20.4 -> 24.8 (Noticeable fair step-up)
+   * - Heat 3 (580–950m):    24.8 -> 31.4 (Pace surges + random surprises)
+   * - Heat 4 (950–1,400m):  31.4 -> 39.2 (Difficult — sharp reflexes needed)
+   * - Heat 5 (1,400m+):     39.2 -> 49.5 (Very difficult elite endurance ceiling!)
+   */
+  _computeTargetBaseSpeed(dist) {
+    if (dist < 260) return 17.2 + (dist / 260) * 3.2;
+    if (dist < 580) return 20.4 + ((dist - 260) / 320) * 4.4;
+    if (dist < 950) return 24.8 + ((dist - 580) / 370) * 6.6;
+    if (dist < 1400) return 31.4 + ((dist - 950) / 450) * 7.8;
+    return 39.2 + Math.min(10.3, (dist - 1400) * 0.0048);
+  }
+
   _updatePlaying(dt) {
     const is1v1 = this.is1v1();
-    // 1. Smooth difficulty curve (strictly symmetric base speed in 1v1 for fair Police vs Thief races!)
+    // 1. Heat 1–5 escalating pace curve (strictly symmetric in 1v1 for fair Police vs Thief races!)
+    const rawPace = this._computeTargetBaseSpeed(this.distance);
     if (is1v1) {
-      this.baseSpeed = Math.min(33.0, 16.8 + this.distance * 0.0068);
+      this.baseSpeed = rawPace;
     } else {
-      const rolePace = this.role === 'police' ? 1.07 : 1.0;
-      this.baseSpeed = Math.min(34.5, 16.8 + this.distance * 0.0068) * rolePace * (this.bonuses?.speedMult || 1);
+      const rolePace = this.role === 'police' ? 1.05 : 1.0;
+      this.baseSpeed = Math.min(52.0, rawPace * rolePace * (this.bonuses?.speedMult || 1));
     }
     let perkSpeedBonus = 0;
     if (this.activePerk === 'private_jet') perkSpeedBonus = 13.5;
@@ -3147,10 +3233,13 @@ export class LagosRunnerGame {
       this.sfx.playMilestone();
     }
 
-    const newHeat = Math.min(5, 1 + Math.floor(this.distance / 360));
+    const newHeat = this._computeHeatLevel(this.distance);
     if (newHeat !== this.heatLevel) {
       this.heatLevel = newHeat;
       this.ui.setHeat(this.heatLevel);
+      if (newHeat >= 3) {
+        this.sfx.playAlert();
+      }
     }
 
     const zIdx = Math.floor(this.distance / 220) % this.city.zones.length;
@@ -3203,10 +3292,11 @@ export class LagosRunnerGame {
       o.z += (this.currentSpeed + o.extraSpeed) * dt;
       o.mesh.position.z = o.z;
 
-      // SMART HAWKER INTERCEPTION: Crossing hawkers step actively into your lane (toned down for fair dodging!)
-      if (o.crossDir !== 0 && o.z > -38 && o.z < -4.8) {
+      // SMART HAWKER INTERCEPTION: Crossing hawkers scale aggression smoothly with Heat 1–5!
+      if (o.crossDir !== 0 && o.z > -42 && o.z < -5.2) {
         const diffX = this.playerX - o.mesh.position.x;
-        const step = Math.sign(diffX) * Math.min(Math.abs(diffX), 2.4 * dt);
+        const hawkerCrossSpeed = 1.8 + this.heatLevel * 0.52;
+        const step = Math.sign(diffX) * Math.min(Math.abs(diffX), hawkerCrossSpeed * dt);
         o.mesh.position.x = THREE.MathUtils.clamp(o.mesh.position.x + step, -3.1, 3.1);
       }
 
@@ -3226,10 +3316,14 @@ export class LagosRunnerGame {
       }
     }
 
-    // 2. Player lateral movement (exponential damping + Character/Sneaker Agility Micro-Perk!)
+    // 2. Player lateral movement (speed-scaled crisp agility so skilled reflexes shine at Heat 4–5!)
     const targetX = LANE_X[this.lane];
     const isFlying = this.activePerk === 'private_jet';
-    const laneSnap = (this.activePerk === 'okada' || isFlying ? 18 : 14.5) * (this.bonuses?.laneSnapMult || 1);
+    const speedAgilityBoost = 1 + Math.max(0, (this.currentSpeed - 20) * 0.028);
+    const laneSnap =
+      (this.activePerk === 'okada' || isFlying ? 18 : 15.0) *
+      speedAgilityBoost *
+      (is1v1 ? 1 : this.bonuses?.laneSnapMult || 1);
     const prevX = this.playerX;
     this.playerX = THREE.MathUtils.lerp(this.playerX, targetX, 1 - Math.exp(-laneSnap * dt));
     const lateralVel = (this.playerX - prevX) / Math.max(dt, 0.001);
@@ -3394,12 +3488,12 @@ export class LagosRunnerGame {
       this.policeSirenLight.position.set(this.playerX, this.playerY + 2.2, 0.5);
     } else {
       if (!this.activePerk) {
-        const targetPoliceDist = Math.max(2.35, 3.65 - this.heatLevel * 0.22);
-        const creepRate = this.policeDist < 2.4 ? 0.12 : 0.34 + this.heatLevel * 0.08;
+        const targetPoliceDist = Math.max(2.15, 3.6 - this.heatLevel * 0.28);
+        const creepRate = this.policeDist < 2.35 ? 0.14 : 0.36 + this.heatLevel * 0.11;
         if (this.policeDist > targetPoliceDist) {
           this.policeDist = Math.max(targetPoliceDist, this.policeDist - creepRate * dt);
         } else {
-          this.policeDist = Math.min(targetPoliceDist, this.policeDist + 0.2 * dt);
+          this.policeDist = Math.min(targetPoliceDist, this.policeDist + 0.18 * dt);
         }
       }
       this.policeX = THREE.MathUtils.lerp(this.policeX, this.playerX, Math.min(1, dt * 6.5));
@@ -3511,7 +3605,7 @@ export class LagosRunnerGame {
         this.eventTimer -= dt;
         if (this.eventTimer <= 0) {
           this._triggerRandomEvent();
-          this.eventTimer = Math.max(7.5, 13.5 - this.heatLevel * 1.0) + Math.random() * 3.5;
+          this.eventTimer = Math.max(5.5, 12.0 - this.heatLevel * 1.35) + Math.random() * 2.8;
         }
       }
     }
@@ -3616,14 +3710,14 @@ export class LagosRunnerGame {
     // T-Junction Complete 3-Lane Police Blockade (distance-synced in 1v1 so both players hit identical turns!)
     if (is1v1) {
       if (this.distance >= this.next1v1JunctionDist && !this.activeJunction && !isFlying) {
-        this.next1v1JunctionDist += 480;
+        this.next1v1JunctionDist += 380;
         this._spawnTJunction();
       }
     } else {
       this.junctionTimer -= dt;
       if (this.junctionTimer <= 0 && !this.activeJunction && !this.activeShortcut && !isFlying) {
         this._spawnTJunction();
-        this.junctionTimer = 36 + Math.random() * 14;
+        this.junctionTimer = Math.max(20, 36 - this.heatLevel * 3.2) + Math.random() * 10;
       }
     }
 
@@ -3680,13 +3774,17 @@ export class LagosRunnerGame {
       }
     }
 
-    // 7. Distance-based wave spawning: strictly identical gap in 1v1!
+    // 7. Distance-based wave spawning (strictly identical gap in 1v1; guaranteed >18u jump-landing clearance!)
+    // Because speed surges from 17.2 (Heat 1) to 49.5 (Heat 5), time-between-waves drops from ~1.45s to ~0.38s!
     this.distSinceLastWave += dz;
-    const minWaveGap = is1v1
-      ? Math.max(18.5, 26.5 - this.heatLevel * 1.4)
-      : this.role === 'police'
-      ? Math.max(17.5, 25.5 - this.heatLevel * 1.45)
-      : Math.max(19.5, 27.5 - this.heatLevel * 1.4);
+    const heatGaps = [25.5, 22.8, 21.0, 20.0, 19.6];
+    let minWaveGap = heatGaps[Math.min(4, Math.max(0, this.heatLevel - 1))];
+    if (this.heatLevel >= 5) {
+      minWaveGap = Math.max(18.6, 19.6 - Math.max(0, this.distance - 1400) * 0.0005);
+    }
+    if (!is1v1 && this.role === 'police' && this.heatLevel <= 3) {
+      minWaveGap -= 0.7;
+    }
     if (this.distSinceLastWave >= minWaveGap) {
       this.distSinceLastWave = 0;
       this._spawnWave();

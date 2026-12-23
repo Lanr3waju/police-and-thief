@@ -555,15 +555,15 @@ export class MultiplayerClient {
     const rng = createSeededRng((this.match.seed ^ 0x51a7c3) >>> 0);
     const oppRole = this.match.opponent?.role || (this.match.myRole === 'police' ? 'thief' : 'police');
 
-    // Realistic human-like crash distance curve (420m–1,260m): tense, fair & winnable!
+    // Realistic human-like crash distance curve scaled to Heat 1–5 (340m–1,450m): tense, fair & competitive!
     const tierRoll = rng();
     let targetCrashDist;
-    if (tierRoll < 0.18) {
-      targetCrashDist = 380 + Math.floor(rng() * 170); // 380–550m early slip
-    } else if (tierRoll < 0.82) {
-      targetCrashDist = 550 + Math.floor(rng() * 520); // 550–1,070m tense core duel
+    if (tierRoll < 0.20) {
+      targetCrashDist = 340 + Math.floor(rng() * 210); // 340–550m Heat 2 slip
+    } else if (tierRoll < 0.78) {
+      targetCrashDist = 560 + Math.floor(rng() * 420); // 560–980m Heat 3 battle
     } else {
-      targetCrashDist = 1070 + Math.floor(rng() * 230); // 1,070–1,300m tough rival
+      targetCrashDist = 980 + Math.floor(rng() * 470); // 980–1,450m Heat 4–5 elite rival
     }
 
     let botDist = 0;

@@ -3234,6 +3234,20 @@ body,
   color: #b5d6c5;
 }
 
+.go-home-btn {
+  width: 100%;
+  background: #13281f;
+  border: 1px solid #2e6049;
+  color: #eafbf2;
+  font-weight: 700;
+}
+
+.go-home-btn:hover {
+  background: #1b382b;
+  border-color: #458e6c;
+  color: #ffffff;
+}
+
 /* Desktop Floating Studio Card Framing */
 @media (min-width: 640px) {
   .lobby-deck {
