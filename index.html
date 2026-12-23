@@ -66,6 +66,7 @@
         <!-- Lightweight 1v1 Rival Chase HUD Bar (zero blur filter, minimal mobile overhead) -->
         <div id="rival-hud" class="rival-hud hidden">
           <div class="rival-left">
+            <span id="rival-series-pill" class="rival-series-pill">R1 · 0–0</span>
             <span id="rival-status-dot" class="rival-dot alive"></span>
             <span id="rival-role-icon" class="rival-role-icon">🏃</span>
             <span id="rival-name" class="rival-name">@Rival</span>
@@ -78,8 +79,20 @@
           <span id="rival-gap-pill" class="rival-gap even">EVEN</span>
         </div>
 
+        <!-- Thief 1v1 Incoming Police Baton Dodge Warning (non-blocking, zero blur) -->
+        <div id="baton-warning-pill" class="baton-warning-pill hidden" aria-live="assertive">
+          ⚠️ INCOMING BATON — DODGE!
+        </div>
+
         <!-- Non-blocking Floating 1v1 Callout & Chat Toast Feed -->
         <div id="match-feed" class="match-feed hidden" aria-live="polite"></div>
+
+        <!-- Thumb-Friendly Policeman Baton Throw Action Button (Solo Police + 1v1 Police) -->
+        <button type="button" id="btn-throw-baton" class="baton-throw-btn hidden" title="Throw Police Baton (F / Shift)" aria-label="Throw Police Baton">
+          <span class="baton-btn-icon">🏏</span>
+          <span id="baton-btn-label" class="baton-btn-label">BATON</span>
+          <span id="baton-ammo-badge" class="baton-ammo-badge">1</span>
+        </button>
 
         <!-- Active Perk / Vehicle Bar (compact bottom progress) -->
         <div id="perk-bar-wrap" class="hidden">
@@ -125,9 +138,21 @@
       <!-- Synchronized 1v1 3-2-1-GO Countdown Overlay -->
       <div id="match-countdown-overlay" class="countdown-overlay hidden">
         <div class="countdown-card">
+          <div id="countdown-round-chip" class="countdown-round-chip">ROUND 1 · BEST OF 3</div>
           <div id="countdown-matchup" class="countdown-matchup">👮 @You VS 🏃 @Rival</div>
           <div id="countdown-num" class="countdown-num">3</div>
           <div id="countdown-sub" class="countdown-sub">Same track • First to crash loses!</div>
+        </div>
+      </div>
+
+      <!-- Best-of-3 Intermission Card (between Round 1 -> Round 2 Role Swap & Round 2 -> Tiebreaker Round 3) -->
+      <div id="round-intermission-overlay" class="countdown-overlay hidden">
+        <div class="countdown-card intermission-card">
+          <div id="interm-round-chip" class="countdown-round-chip">ROUND 1 COMPLETE</div>
+          <div id="interm-headline" class="interm-headline">YOU WON ROUND 1!</div>
+          <div id="interm-score" class="interm-score">1 – 0</div>
+          <div id="interm-reason" class="countdown-sub">Thief crashed first — Police caught the suspect!</div>
+          <div id="interm-next-role" class="interm-next-role">🔄 SWAPPING ROLES FOR ROUND 2...</div>
         </div>
       </div>
 
@@ -479,20 +504,21 @@
         </div>
       </div>
 
-      <!-- 1v1 Role-Locked Matchmaking Queue Modal -->
+      <!-- Unified 1v1 Best-of-3 Matchmaking Queue Modal -->
       <div id="queue-modal" class="modal-overlay hidden">
         <div class="modal-card queue-card">
-          <div id="queue-role-chip" class="lagos-chip">🏃 QUEUING AS THIEF</div>
+          <div id="queue-role-chip" class="lagos-chip">⚔️ BEST-OF-3 · RANDOM ROLES</div>
           <div id="queue-player-badge" class="queue-player-badge"></div>
           <div class="queue-radar">
             <span class="queue-ring"></span>
             <span id="queue-countdown" class="queue-timer">60s</span>
           </div>
-          <h2 id="queue-title">SEARCHING FOR POLICE...</h2>
-          <p id="queue-sub" class="modal-sub">Waiting up to 60s for a live opponent • Cancel anytime.</p>
-          <div id="queue-live-meta" class="queue-live-meta">1 Online · 0 Police · 0 Thief in queue</div>
+          <h2 id="queue-title">SEARCHING FOR OPPONENT...</h2>
+          <p id="queue-sub" class="modal-sub">Random Police/Thief in Round 1 • Swap in Round 2 • Tiebreaker Round 3!</p>
+          <div id="queue-live-meta" class="queue-live-meta">1 Online · 0 waiting in 1v1 queue</div>
           <div id="queue-error" class="form-error hidden"></div>
           <div class="modal-actions">
+            <button type="button" id="btn-play-rival-now" class="cta-btn duel-btn hidden">⚡ PLAY RIVAL NOW</button>
             <button type="button" id="btn-cancel-queue" class="secondary-btn">CANCEL SEARCH</button>
           </div>
         </div>
@@ -502,6 +528,7 @@
       <div id="match-result-modal" class="modal-overlay hidden">
         <div class="modal-card duel-result-card">
           <div id="mres-stamp" class="busted-stamp victory-stamp">VICTORY!</div>
+          <div id="mres-series-score" class="mres-series-score">SERIES SCORE · 2 – 0</div>
           <p id="mres-reason" class="modal-sub">Thief crashed first — Police caught the suspect!</p>
 
           <div class="duel-compare-grid">

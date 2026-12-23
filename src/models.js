@@ -3562,3 +3562,75 @@ export function createElectricPole() {
 
   return g;
 }
+
+/**
+ * Glowing Roadside Police Baton Pickup (collect to gain +1 throwable Baton, up to max 3!)
+ */
+export function createBatonPickup() {
+  const g = new THREE.Group();
+
+  const aura = new THREE.Mesh(
+    new THREE.TorusGeometry(0.68, 0.065, 10, 28),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+  );
+  aura.rotation.x = Math.PI / 2;
+  aura.position.y = 0.08;
+  g.add(aura);
+
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.56, 0.045, 10, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffd13b })
+  );
+  ring.position.y = 0.92;
+  g.add(ring);
+
+  const baton = createThrownBaton();
+  baton.position.set(0, 0.92, 0);
+  baton.rotation.set(0.45, 0, -0.55);
+  baton.scale.setScalar(1.22);
+  g.add(baton);
+
+  return g;
+}
+
+/**
+ * High-Visibility Spinning 3D Police Baton Projectile (wood/ebony shaft + brass tip + glowing motion ring)
+ */
+export function createThrownBaton() {
+  const g = new THREE.Group();
+
+  const shaftMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.35,
+    metalness: 0.35,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 0.28,
+  });
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.052, 0.92, 12), shaftMat);
+  g.add(shaft);
+
+  const brassTip = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.064, 0.14, 12), MATS.gold);
+  brassTip.position.y = 0.44;
+  g.add(brassTip);
+
+  const grip = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.058, 0.058, 0.24, 12),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 })
+  );
+  grip.position.y = -0.34;
+  g.add(grip);
+
+  const sideHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.24, 10), shaftMat);
+  sideHandle.rotation.z = Math.PI / 2;
+  sideHandle.position.set(0.12, -0.18, 0);
+  g.add(sideHandle);
+
+  const trailRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.44, 0.032, 8, 22),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 })
+  );
+  trailRing.rotation.y = Math.PI / 2;
+  g.add(trailRing);
+
+  return g;
+}

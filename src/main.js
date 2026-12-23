@@ -402,6 +402,8 @@ const ui = {
     el('cities-modal')?.classList.add('hidden');
     el('queue-modal')?.classList.add('hidden');
     el('match-result-modal')?.classList.add('hidden');
+    el('round-intermission-overlay')?.classList.add('hidden');
+    el('baton-warning-pill')?.classList.add('hidden');
     mp.stopLobbyWatch();
     const hud = el('hud');
     hud.classList.remove('hidden');
@@ -418,11 +420,18 @@ const ui = {
 
     this.setHeat(1);
     this.updateLivesHUD(is1v1 ? 0 : store.data.extraLives);
-    this.updateArrestsHUD(0, !is1v1 && store.getRole() === 'police');
+    const activeRole = is1v1 ? opts.matchInfo?.myRole || 'thief' : store.getRole();
+    this.updateArrestsHUD(0, !is1v1 && activeRole === 'police');
+    this.updateBatonHUD(activeRole === 'police' ? 1 : -1, 0, false);
 
     if (is1v1 && opts.matchInfo) {
       const opp = opts.matchInfo.opponent || {};
       const oppIcon = opp.role === 'police' ? '👮' : '🏃';
+      const ser = opts.matchInfo.series || { roundNumber: 1, myWins: 0, oppWins: 0, isTiebreaker: false };
+      if (el('rival-series-pill')) {
+        const rTag = ser.isTiebreaker ? 'TB' : `R${ser.roundNumber || 1}`;
+        el('rival-series-pill').textContent = `${rTag} · ${ser.myWins || 0}–${ser.oppWins || 0}`;
+      }
       if (el('rival-role-icon')) el('rival-role-icon').textContent = oppIcon;
       if (el('rival-name')) {
         el('rival-name').innerHTML = flaggedNameHtml(
@@ -449,10 +458,26 @@ const ui = {
       const myCc = matchInfo?.myCountry || lb.getCountryCode();
       const oppTag = matchInfo?.opponent?.username || 'Rival';
       const oppCc = matchInfo?.opponent?.countryCode || 'NG';
+      const ser = matchInfo?.series || { roundNumber: 1, myWins: 0, oppWins: 0, isTiebreaker: false };
+      const rChip = el('countdown-round-chip');
+      if (rChip) {
+        rChip.textContent = ser.isTiebreaker
+          ? `⚡ TIEBREAKER ROUND 3 (${ser.myWins}–${ser.oppWins}) · RANDOM ROLES`
+          : ser.roundNumber === 2
+          ? `🔄 ROUND 2 (${ser.myWins}–${ser.oppWins}) · ROLES SWAPPED`
+          : '🎲 ROUND 1 OF 2 · RANDOM ROLES';
+      }
       el('countdown-matchup').innerHTML =
         `<span>${myIcon} ${flaggedNameHtml(myTag, myCc)}</span>` +
         `<span style="color:#ffd13b;margin:0 4px">VS</span>` +
         `<span>${oppIcon} ${flaggedNameHtml(oppTag, oppCc)}</span>`;
+      const subEl = el('countdown-sub');
+      if (subEl) {
+        subEl.textContent =
+          myRole === 'police'
+            ? 'YOU ARE POLICE 👮 • Tap BATON to stumble & double-strike the Thief!'
+            : 'YOU ARE THIEF 🏃 • Outlast Police & dodge incoming Batons!';
+      }
       el('countdown-num').textContent = String(num);
       el('countdown-num').style.color = num === 1 ? '#ffd13b' : '#19e07e';
       overlay.classList.remove('hidden');
@@ -463,9 +488,68 @@ const ui = {
     }
   },
 
+  updateBatonHUD(ammo, cooldownSec = 0, pickedUp = false) {
+    const btn = el('btn-throw-baton');
+    const badge = el('baton-ammo-badge');
+    const lbl = el('baton-btn-label');
+    if (!btn) return;
+    if (ammo < 0) {
+      btn.classList.add('hidden');
+      return;
+    }
+    btn.classList.remove('hidden');
+    if (badge) badge.textContent = String(ammo);
+    const isEmpty = ammo <= 0;
+    const isCooling = !isEmpty && cooldownSec > 0.05;
+    btn.classList.toggle('empty', isEmpty);
+    btn.classList.toggle('cooling', isCooling);
+    btn.disabled = isEmpty || isCooling;
+    if (lbl) {
+      lbl.textContent = isCooling ? `${cooldownSec.toFixed(1)}s` : 'BATON';
+    }
+    if (pickedUp) {
+      btn.classList.remove('pickup-pop');
+      void btn.offsetWidth;
+      btn.classList.add('pickup-pop');
+      setTimeout(() => btn.classList.remove('pickup-pop'), 380);
+    }
+  },
+
+  showBatonWarning(lane) {
+    const warn = el('baton-warning-pill');
+    if (!warn) return;
+    if (lane < 0) {
+      warn.classList.add('hidden');
+      return;
+    }
+    const laneName = lane === 0 ? 'LEFT' : lane === 2 ? 'RIGHT' : 'CENTER';
+    warn.textContent = `⚠️ BATON IN ${laneName} LANE — DODGE!`;
+    warn.classList.remove('hidden');
+  },
+
   on1v1StateTick(tick) {
     mp.sendStateTick(tick);
     updateRivalHUD(tick.distance, mp.opponentState);
+  },
+
+  on1v1BatonThrow({ lane, distance }) {
+    mp.sendBatonThrow({ lane, distance });
+  },
+
+  on1v1BatonResult({ result, lane }) {
+    mp.sendBatonResult({ result, lane });
+    if (result === 'stumbled') {
+      pushMatchFeedToast('🏏 STUMBLED! Dodge the next baton or obstacle for 4.5s!', { isSelf: true });
+    } else if (result === 'dodged') {
+      pushMatchFeedToast('💨 DODGED POLICE BATON!', { isSelf: true });
+    } else if (result === 'blocked') {
+      pushMatchFeedToast('🛡️ VEHICLE BLOCKED THE BATON!', { isSelf: true });
+    }
+  },
+
+  on1v1PlayerStumbled({ role, reason }) {
+    mp.sendPlayerStumbled({ role, reason });
+    pushMatchFeedToast(`⚠️ STUMBLED on ${escapeHtml(reason)}! Another hit or Baton busts you!`, { isSelf: true });
   },
 
   on1v1LocalCrash(crashInfo) {
@@ -473,6 +557,7 @@ const ui = {
     mp.reportMyCrash({
       distance: crashInfo.distance,
       obstacleIndex: crashInfo.obstacleIndex,
+      reason: crashInfo.reason,
     });
   },
 
@@ -531,6 +616,9 @@ const ui = {
     el('queue-modal')?.classList.add('hidden');
     el('match-result-modal')?.classList.add('hidden');
     el('match-countdown-overlay')?.classList.add('hidden');
+    el('round-intermission-overlay')?.classList.add('hidden');
+    el('baton-warning-pill')?.classList.add('hidden');
+    el('btn-throw-baton')?.classList.add('hidden');
     el('intro-cta-box').classList.remove('hidden');
     el('start-screen').classList.remove('hidden');
     updateRoleAndCharacterUI();
@@ -737,24 +825,84 @@ function pushMatchFeedToast(html, { isSelf = false, isChat = false } = {}) {
   }, 2650);
 }
 
+function show1v1RoundIntermission(roundRes) {
+  game.end1v1Match({ ...roundRes, outcome: roundRes.roundOutcome || roundRes.outcome });
+  el('match-countdown-overlay')?.classList.add('hidden');
+  el('baton-warning-pill')?.classList.add('hidden');
+  el('btn-throw-baton')?.classList.add('hidden');
+  el('mini-chat-bar')?.classList.add('hidden');
+
+  const overlay = el('round-intermission-overlay');
+  if (!overlay) return;
+
+  const rNum = Number(roundRes.roundNumber || 1);
+  const myWins = Number(roundRes.myWins || 0);
+  const oppWins = Number(roundRes.oppWins || 0);
+  const nextInfo = roundRes.nextRound || {};
+  const nextIsTB = nextInfo?.series?.isTiebreaker || rNum >= 2;
+  const nextMyRole = nextInfo?.myRole === 'police' ? 'POLICE 👮' : 'THIEF 🏃';
+
+  if (el('interm-round-chip')) {
+    el('interm-round-chip').textContent = `ROUND ${rNum} COMPLETE`;
+  }
+  const head = el('interm-headline');
+  if (head) {
+    head.classList.remove('win', 'loss', 'draw');
+    if (roundRes.roundOutcome === 'win') {
+      head.textContent = `YOU WON ROUND ${rNum}!`;
+      head.classList.add('win');
+    } else if (roundRes.roundOutcome === 'draw') {
+      head.textContent = `ROUND ${rNum} DRAW!`;
+      head.classList.add('draw');
+    } else {
+      head.textContent = `RIVAL TOOK ROUND ${rNum}`;
+      head.classList.add('loss');
+    }
+  }
+  if (el('interm-score')) {
+    el('interm-score').textContent = `${myWins} – ${oppWins}`;
+  }
+  if (el('interm-reason')) {
+    el('interm-reason').textContent = roundRes.reason || 'Round finished!';
+  }
+  if (el('interm-next-role')) {
+    el('interm-next-role').textContent = nextIsTB
+      ? `⚡ TIED! RANDOM TIEBREAKER ROUND 3 → YOU ARE ${nextMyRole}`
+      : `🔄 SWAPPING ROLES FOR ROUND 2 → YOU ARE ${nextMyRole}`;
+  }
+
+  overlay.classList.remove('hidden');
+}
+
 async function show1v1MatchResult(result) {
   game.end1v1Match(result);
   el('hud').classList.add('hidden');
   el('match-countdown-overlay')?.classList.add('hidden');
+  el('round-intermission-overlay')?.classList.add('hidden');
+  el('baton-warning-pill')?.classList.add('hidden');
+  el('btn-throw-baton')?.classList.add('hidden');
   el('mini-chat-bar')?.classList.add('hidden');
 
   const stamp = el('mres-stamp');
   if (stamp) {
     stamp.classList.remove('victory-stamp', 'draw-stamp', 'police-stamp');
     if (result.outcome === 'win') {
-      stamp.textContent = 'VICTORY! 🏆';
+      stamp.textContent = 'SERIES VICTORY! 🏆';
       stamp.classList.add('victory-stamp');
     } else if (result.outcome === 'draw') {
-      stamp.textContent = 'DRAW! ⚡';
+      stamp.textContent = 'SERIES DRAW! ⚡';
       stamp.classList.add('draw-stamp');
     } else {
-      stamp.textContent = 'DEFEAT';
+      stamp.textContent = 'SERIES DEFEAT';
     }
+  }
+
+  const seriesScoreEl = el('mres-series-score');
+  if (seriesScoreEl) {
+    const mw = Number(result.myWins ?? (result.outcome === 'win' ? 1 : 0));
+    const ow = Number(result.oppWins ?? (result.outcome === 'loss' ? 1 : 0));
+    const rCount = Number(result.roundNumber || 2);
+    seriesScoreEl.textContent = `BEST-OF-3 · ${mw} – ${ow} (${rCount} ROUNDS)`;
   }
 
   el('mres-reason').textContent = result.reason || 'Match finished!';
@@ -848,32 +996,61 @@ async function show1v1MatchResult(result) {
 }
 
 const mp = new MultiplayerClient(() => lb.profile, {
-  onQueueTick(secLeft, role) {
-    const oppLabel = role === 'police' ? 'THIEF' : 'POLICE';
+  onQueueTick(secLeft, _role, meta = {}) {
+    const elapsedSec = Number(meta?.elapsedSec ?? 60 - secLeft);
     if (el('queue-role-chip')) {
-      el('queue-role-chip').textContent = role === 'police' ? '👮 QUEUING AS POLICE' : '🏃 QUEUING AS THIEF';
+      el('queue-role-chip').textContent = '⚔️ BEST-OF-3 · RANDOM ROLES';
     }
     if (el('queue-player-badge') && lb.hasProfile()) {
       el('queue-player-badge').innerHTML = flaggedNameHtml(lb.profile.username, lb.getCountryCode());
     }
-    if (el('queue-title')) el('queue-title').textContent = `SEARCHING FOR ${oppLabel}...`;
+    if (el('queue-title')) el('queue-title').textContent = 'SEARCHING FOR OPPONENT...';
     if (el('queue-countdown')) el('queue-countdown').textContent = `${secLeft}s`;
     const cityCfg = getCityConfig(selectedCityId);
     if (el('queue-sub')) {
-      el('queue-sub').textContent = `Waiting up to 60s for a live ${oppLabel.toLowerCase()} in ${cityCfg.name} • Cancel anytime.`;
+      el('queue-sub').textContent =
+        elapsedSec >= 50
+          ? `No online player yet in ${cityCfg.name} — start now vs a Rival or wait ${secLeft}s!`
+          : `Random Police/Thief in Round 1 (${cityCfg.name}) • Swap in Round 2 • Cancel anytime.`;
     }
+    // Reveal "PLAY RIVAL NOW" ONLY after 50 seconds have elapsed!
+    el('btn-play-rival-now')?.classList.toggle('hidden', elapsedSec < 50 || secLeft <= 0);
   },
 
   onMatched(matchPayload) {
     last1v1LocalStats = null;
     el('queue-modal')?.classList.add('hidden');
     el('match-result-modal')?.classList.add('hidden');
+    el('round-intermission-overlay')?.classList.add('hidden');
+    el('btn-play-rival-now')?.classList.add('hidden');
     game.start1v1Match(matchPayload);
   },
 
   onOpponentTick(oppState) {
     game.set1v1OpponentState(oppState);
     updateRivalHUD(game.distance, oppState);
+  },
+
+  onIncomingBaton({ lane }) {
+    game.receiveIncomingBaton({ lane });
+  },
+
+  onBatonResult({ result }) {
+    game.apply1v1RivalBatonFeedback({ result });
+    if (result === 'stumbled') {
+      pushMatchFeedToast('🏏 DIRECT HIT! Thief stumbling — throw again to arrest!', { isSelf: true });
+    } else if (result === 'arrested') {
+      pushMatchFeedToast('🚔 DOUBLE BATON STRIKE! Suspect arrested!', { isSelf: true });
+    } else if (result === 'dodged') {
+      pushMatchFeedToast('💨 Thief dodged your baton!', { isSelf: true });
+    } else if (result === 'blocked') {
+      pushMatchFeedToast('🛡️ Baton bounced off Thief’s vehicle!', { isSelf: true });
+    }
+  },
+
+  onRivalStumbled({ reason }) {
+    game.apply1v1RivalBatonFeedback({ result: 'stumbled', isObstacleStumble: true });
+    pushMatchFeedToast(`⚠️ Suspect stumbled on ${escapeHtml(reason)}! Throw Baton now!`, { isSelf: true });
   },
 
   onCallout({ id, senderRole, senderName, senderCountry, isSelf }) {
@@ -897,6 +1074,10 @@ const mp = new MultiplayerClient(() => lb.profile, {
     );
   },
 
+  onRoundEnd(roundResult) {
+    show1v1RoundIntermission(roundResult);
+  },
+
   onMatchEnd(result) {
     show1v1MatchResult(result);
   },
@@ -905,12 +1086,6 @@ function renderLobbyLiveStatus(status) {
   if (!status) return;
   const online = Math.max(1, Number(status.onlineCount || 1));
   const qTotal = Math.max(0, Number(status.queueTotal || 0));
-  const qPolice = Math.max(0, Number(status.queuePolice || 0));
-  const qThief = Math.max(0, Number(status.queueThief || 0));
-
-  const myRole = store.getRole();
-  const oppWaiting = myRole === 'police' ? qThief : qPolice;
-  const oppRoleLabel = myRole === 'police' ? 'Thief' : 'Police';
 
   const onlineEl = el('lobby-online-text');
   if (onlineEl) {
@@ -921,18 +1096,14 @@ function renderLobbyLiveStatus(status) {
   const liveBar = el('lobby-live-bar');
   const pitchEl = el('lobby-1v1-pitch');
   if (queueEl) {
-    if (oppWaiting > 0) {
-      queueEl.textContent = `${oppWaiting} ${oppRoleLabel} waiting — Instant Match`;
+    if (qTotal > 0) {
+      queueEl.textContent = `${qTotal} in 1v1 Queue — Instant Match!`;
       liveBar?.classList.add('match-ready');
-      if (pitchEl) pitchEl.textContent = `Tap now to race live against an online ${oppRoleLabel}!`;
-    } else if (qTotal > 0) {
-      queueEl.textContent = `${qTotal} in 1v1 Queue (${qPolice}P · ${qThief}T)`;
-      liveBar?.classList.remove('match-ready');
-      if (pitchEl) pitchEl.textContent = 'Join the queue to play 1v1 with another online player';
+      if (pitchEl) pitchEl.textContent = 'Tap now for an instant Best-of-3 1v1 (random Police/Thief)!';
     } else {
       queueEl.textContent = '0 in 1v1 Queue';
       liveBar?.classList.remove('match-ready');
-      if (pitchEl) pitchEl.textContent = 'Join the queue to play 1v1 with another online player';
+      if (pitchEl) pitchEl.textContent = 'Join the queue for Best-of-3 1v1 • Random Police & Thief rounds';
     }
   }
 
@@ -948,7 +1119,7 @@ function renderLobbyLiveStatus(status) {
 
   const qMeta = el('queue-live-meta');
   if (qMeta) {
-    qMeta.textContent = `${online} Online · ${qPolice} Police · ${qThief} Thief in queue`;
+    qMeta.textContent = `${online} Online · ${qTotal} player${qTotal === 1 ? '' : 's'} in 1v1 queue`;
   }
 }
 
@@ -963,19 +1134,22 @@ async function start1v1QueueFlow() {
   game.unlockAudio();
   el('queue-error')?.classList.add('hidden');
   el('match-result-modal')?.classList.add('hidden');
+  el('round-intermission-overlay')?.classList.add('hidden');
+  el('btn-play-rival-now')?.classList.add('hidden');
   if (el('queue-player-badge') && lb.hasProfile()) {
     el('queue-player-badge').innerHTML = flaggedNameHtml(lb.profile.username, lb.getCountryCode());
   }
   el('queue-modal')?.classList.remove('hidden');
 
-  const role = store.getRole();
   const specs = store.getEquippedSpecs();
-  const charId = role === 'police' ? specs.policeChar?.id : specs.thiefChar?.id;
+  const policeChar = specs.policeChar?.id || 'officer_musa';
+  const thiefChar = specs.thiefChar?.id || 'tunde_234';
 
   const res = await mp.startQueue({
-    role,
     city: selectedCityId,
-    charId,
+    policeChar,
+    thiefChar,
+    charId: thiefChar,
   });
 
   if (!res.ok && !res.cancelled) {
@@ -1561,13 +1735,23 @@ el('btn-1v1-menu')?.addEventListener('click', async () => {
   game.exit1v1ToMenu();
 });
 
-// Prevent touch events on Callouts Bar & Mini Chat from triggering canvas swipes/jumps!
-['callouts-bar', 'mini-chat-bar'].forEach((id) => {
+el('btn-play-rival-now')?.addEventListener('click', () => {
+  el('btn-play-rival-now')?.classList.add('hidden');
+  mp.startBotMatchNow();
+});
+
+// Prevent touch events on Baton Throw, Callouts Bar & Mini Chat from triggering canvas swipes/jumps!
+['btn-throw-baton', 'callouts-bar', 'mini-chat-bar'].forEach((id) => {
   const node = el(id);
   if (!node) return;
   ['touchstart', 'touchmove', 'pointerdown'].forEach((evt) => {
     node.addEventListener(evt, (e) => e.stopPropagation(), { passive: true });
   });
+});
+
+el('btn-throw-baton')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  game.throwBaton();
 });
 
 // Quick Callout Buttons (1.5s cooldown per tap!)
@@ -1742,6 +1926,11 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
     e.preventDefault();
     game.slide();
+  } else if (e.code === 'KeyF' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+    if (game.state === 'PLAYING' && game.role === 'police') {
+      e.preventDefault();
+      game.throwBaton();
+    }
   } else if (e.code === 'Escape' || e.code === 'KeyP') {
     game.togglePause();
   }

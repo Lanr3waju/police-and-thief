@@ -142,7 +142,10 @@ function renderSummary(summary) {
 
   if (el('kpi-queue-now')) {
     el('kpi-queue-now').textContent = String(qTotal);
-    el('kpi-queue-meta').textContent = `${qPolice} Police • ${qThief} Thief waiting now`;
+    el('kpi-queue-meta').textContent =
+      qTotal > 0
+        ? `${qTotal} waiting in unified 1v1 queue`
+        : 'Unified queue • random Best-of-3';
   }
 
   if (el('kpi-1v1-matches')) {
@@ -533,7 +536,13 @@ function renderMultiplayerTab(liveQueue, recentMatches, summary) {
                 <span>${renderFlagHtml(q.country_code || 'NG')}@${escapeHtml(q.username)}</span>
               </div>
             </td>
-            <td>${q.role === 'police' ? '<span class="badge badge-police">👮 POLICE</span>' : '<span class="badge badge-thief">🏃 THIEF</span>'}</td>
+            <td>${
+              q.role === 'any'
+                ? '<span class="badge badge-queue">🎲 RANDOM</span>'
+                : q.role === 'police'
+                ? '<span class="badge badge-police">👮 POLICE</span>'
+                : '<span class="badge badge-thief">🏃 THIEF</span>'
+            }</td>
             <td>${escapeHtml(formatCityLabel(q.city))}</td>
             <td><strong class="naira-val">${formatDuration(q.wait_seconds)}</strong></td>
             <td>${formatExactTime(q.created_at)}</td>

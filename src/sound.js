@@ -791,6 +791,88 @@ export class SoundFX {
     this.playJump();
   }
 
+  playBatonThrow() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    // Fast spinning whip-whoosh!
+    if (this.pinkBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.pinkBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 2.4;
+      bp.frequency.setValueAtTime(1900, now);
+      bp.frequency.exponentialRampToValueAtTime(520, now + 0.16);
+      bp.frequency.exponentialRampToValueAtTime(1600, now + 0.28);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.42, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      src.connect(bp).connect(g).connect(this.envBus);
+      src.start(now);
+      src.stop(now + 0.32);
+    }
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(620, now);
+    osc.frequency.exponentialRampToValueAtTime(240, now + 0.22);
+    const og = this.ctx.createGain();
+    og.gain.setValueAtTime(0.18, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.connect(og).connect(this.envBus);
+    osc.start(now);
+    osc.stop(now + 0.25);
+  }
+
+  playBatonHit(isArrest = false) {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    // Heavy woody baton thwack!
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(260, now);
+    osc.frequency.exponentialRampToValueAtTime(68, now + 0.16);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.38, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.connect(g).connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.22);
+    if (isArrest) {
+      this.playPoliceWhistle(0.55);
+    }
+  }
+
+  playBatonWarn() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    [880, 1240].forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'square';
+      osc.frequency.value = freq;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.14, now + i * 0.09);
+      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.08);
+      osc.connect(g).connect(this.master);
+      osc.start(now + i * 0.09);
+      osc.stop(now + i * 0.09 + 0.09);
+    });
+  }
+
+  playBatonDodge() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(740, now);
+    osc.frequency.exponentialRampToValueAtTime(1320, now + 0.15);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.16, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+    osc.connect(g).connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.18);
+  }
+
   playVoice(key, priority = false, pan = 0) {
     const file = VOICE_FILES[key];
     if (!file || !this._ready()) return;

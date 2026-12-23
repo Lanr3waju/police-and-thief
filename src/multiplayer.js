@@ -90,31 +90,40 @@ export class MultiplayerClient {
     this.channel = null;
 
     this.queueId = null;
-    this.queueRole = 'thief';
+    this.queueRole = 'any';
     this.queueCity = 'lagos';
     this.queueCharId = 'tunde_234';
+    this.queuePoliceChar = 'officer_musa';
+    this.queueThiefChar = 'tunde_234';
     this.queueActive = false;
     this.queueCountdownTimer = null;
     this.queuePollTimer = null;
     this.queueSecondsLeft = QUEUE_TIMEOUT_SECONDS;
+    this.queueTotalTimeout = QUEUE_TIMEOUT_SECONDS;
 
-    // Active match state
-    this.match = null; // { roomId, seed, city, startAt, serverOffsetMs, myRole, isBot, opponent }
+    // Active match & Best-of-3 series state
+    this.match = null;
     this.matchActive = false;
     this.matchFinished = false;
     this.myCrashed = false;
     this.lastMyDistance = 0;
+    this.lastMyLane = 1;
     this.opponentState = { distance: 0, lane: 1, isAlive: true };
+    this.lastOppTickAt = 0;
+    this.botStumbledUntil = 0;
 
     // Throttling & cooldowns
     this.lastStateTickSentAt = 0;
     this.lastCalloutSentAt = 0;
     this.lastChatSentAt = 0;
 
-    // Bot & resolution timers
+    // Bot, disconnect watchdog & resolution timers
     this.botInterval = null;
     this.resolveTimer = null;
     this.rematchPollTimer = null;
+    this.nextRoundTimer = null;
+    this.disconnectWatchTimer = null;
+    this.botBatonTimer = null;
 
     // Live Lobby Status Watch (online count + active 1v1 queue breakdown)
     this.lobbyChannel = null;
@@ -239,6 +248,18 @@ export class MultiplayerClient {
       clearInterval(this.rematchPollTimer);
       this.rematchPollTimer = null;
     }
+    if (this.nextRoundTimer) {
+      clearTimeout(this.nextRoundTimer);
+      this.nextRoundTimer = null;
+    }
+    if (this.disconnectWatchTimer) {
+      clearInterval(this.disconnectWatchTimer);
+      this.disconnectWatchTimer = null;
+    }
+    if (this.botBatonTimer) {
+      clearTimeout(this.botBatonTimer);
+      this.botBatonTimer = null;
+    }
   }
 
   async _leaveChannel() {
@@ -263,9 +284,10 @@ export class MultiplayerClient {
   }
 
   /**
-   * Enter role-locked 1v1 Matchmaking Queue (60s countdown -> seamless Bot/Ghost fallback).
+   * Enter unified 1v1 Matchmaking Queue (matches ANY waiting player & randomly assigns Police/Thief for Best-of-3!).
+   * 60s countdown -> "Play Rival Now" button unlocks after 50s -> automatic Bot/Ghost fallback at 0s.
    */
-  async startQueue({ role, city, charId, timeoutSec = QUEUE_TIMEOUT_SECONDS }) {
+  async startQueue({ city, policeChar, thiefChar, charId, timeoutSec = QUEUE_TIMEOUT_SECONDS }) {
     const profile = this.getProfile();
     if (!profile?.username || !profile?.session_token) {
       return { ok: false, error: 'Please sign in first.' };
@@ -273,21 +295,26 @@ export class MultiplayerClient {
 
     await this.leaveAll();
 
-    this.queueRole = role === 'police' ? 'police' : 'thief';
+    this.queueRole = 'any';
     this.queueCity = city || 'lagos';
-    this.queueCharId = charId || (this.queueRole === 'police' ? 'officer_musa' : 'tunde_234');
+    this.queuePoliceChar = policeChar || 'officer_musa';
+    this.queueThiefChar = thiefChar || charId || 'tunde_234';
+    this.queueCharId = this.queueThiefChar;
     this.queueActive = true;
+    this.queueTotalTimeout = timeoutSec;
     this.queueSecondsLeft = timeoutSec;
-    this.cb.onQueueTick?.(this.queueSecondsLeft, this.queueRole);
+    this.cb.onQueueTick?.(this.queueSecondsLeft, 'any', { elapsedSec: 0 });
 
     let res;
     try {
       res = await callRpc('pt_1v1_enqueue', {
         p_username: profile.username,
         p_session_token: profile.session_token,
-        p_role: this.queueRole,
+        p_role: 'any',
         p_city: this.queueCity,
-        p_char_id: this.queueCharId,
+        p_char_id: this.queueThiefChar,
+        p_police_char: this.queuePoliceChar,
+        p_thief_char: this.queueThiefChar,
       });
     } catch (err) {
       this.queueActive = false;
@@ -318,7 +345,7 @@ export class MultiplayerClient {
     this.notifyLobbyQueueChanged();
     this.fetchLobbyStatus();
 
-    // Poll every 1.2s for a human opposite-role match
+    // Poll every 1.2s for any human player joining the unified queue!
     this.queuePollTimer = setInterval(async () => {
       if (!this.queueActive || !this.queueId) return;
       try {
@@ -339,11 +366,12 @@ export class MultiplayerClient {
       }
     }, 1200);
 
-    // 1s UI countdown -> auto-spawn Bot/Ghost Opponent at 0s!
+    // 1s UI countdown -> unlocks "Play Rival Now" after 50s elapsed -> auto-spawns Bot/Ghost Best-of-3 at 0s!
     this.queueCountdownTimer = setInterval(async () => {
       if (!this.queueActive) return;
       this.queueSecondsLeft = Math.max(0, this.queueSecondsLeft - 1);
-      this.cb.onQueueTick?.(this.queueSecondsLeft, this.queueRole);
+      const elapsedSec = Math.max(0, this.queueTotalTimeout - this.queueSecondsLeft);
+      this.cb.onQueueTick?.(this.queueSecondsLeft, 'any', { elapsedSec });
 
       if (this.queueSecondsLeft <= 0) {
         this._clearQueueTimers();
@@ -352,6 +380,15 @@ export class MultiplayerClient {
     }, 1000);
 
     return { ok: true, matched: false, queueId: this.queueId };
+  }
+
+  /**
+   * Optional quick-start triggered by "Play Rival Now" button once 50s have elapsed in queue!
+   */
+  async startBotMatchNow() {
+    if (!this.queueActive) return;
+    this._clearQueueTimers();
+    await this._fallbackToBotMatch();
   }
 
   async cancelQueue() {
@@ -382,7 +419,8 @@ export class MultiplayerClient {
     const profile = this.getProfile();
     if (!profile?.username || !profile?.session_token) return;
 
-    const oppRole = this.queueRole === 'police' ? 'thief' : 'police';
+    const randMyRole = Math.random() < 0.5 ? 'police' : 'thief';
+    const oppRole = randMyRole === 'police' ? 'thief' : 'police';
     const bot = this._pickRealisticBot(profile.username, oppRole);
 
     try {
@@ -390,14 +428,17 @@ export class MultiplayerClient {
         p_queue_id: qId,
         p_username: profile.username,
         p_session_token: profile.session_token,
-        p_role: this.queueRole,
+        p_role: 'any',
         p_city: this.queueCity,
-        p_char_id: this.queueCharId,
+        p_char_id: this.queueThiefChar,
         p_bot_name: bot.username,
         p_bot_char: bot.charId,
         p_bot_country: bot.countryCode,
+        p_police_char: this.queuePoliceChar,
+        p_thief_char: this.queueThiefChar,
       });
       if (res?.ok && res.matched) {
+        this.notifyLobbyQueueChanged();
         await this._enterMatch(res);
         return;
       }
@@ -414,11 +455,22 @@ export class MultiplayerClient {
       roomId: `local_${now.toString(36)}`,
       seed: localSeed,
       city: this.queueCity,
-      startAt: now + 3200,
+      startAt: now + 3500,
       serverNow: now,
-      myRole: this.queueRole,
+      myRole: randMyRole,
       myCountry: normalizeCountryCode(profile.country_code || 'NG'),
       isBot: true,
+      series: {
+        seriesId: `local_series_${now.toString(36)}`,
+        roundNumber: 1,
+        maxRounds: 3,
+        isTiebreaker: false,
+        mySlot: 1,
+        myWins: 0,
+        oppWins: 0,
+        p1Wins: 0,
+        p2Wins: 0,
+      },
       opponent: {
         username: bot.username,
         countryCode: bot.countryCode,
@@ -447,6 +499,18 @@ export class MultiplayerClient {
         }
       : { username: 'Rival', countryCode: 'NG', role: payload.myRole === 'police' ? 'thief' : 'police' };
 
+    const series = payload.series || {
+      seriesId: payload.roomId,
+      roundNumber: 1,
+      maxRounds: 3,
+      isTiebreaker: false,
+      mySlot: 1,
+      myWins: 0,
+      oppWins: 0,
+      p1Wins: 0,
+      p2Wins: 0,
+    };
+
     this.match = {
       roomId: payload.roomId,
       seed: Number(payload.seed),
@@ -458,22 +522,58 @@ export class MultiplayerClient {
       myCountry,
       isBot: Boolean(payload.isBot),
       matchMode: payload.isBot ? '1v1_bot' : '1v1_human',
+      series,
       opponent: opp,
     };
     this.matchActive = true;
     this.matchFinished = false;
     this.myCrashed = false;
     this.lastMyDistance = 0;
+    this.lastMyLane = 1;
+    this.botStumbledUntil = 0;
+    this.lastOppTickAt = Date.now();
     this.opponentState = { distance: 0, lane: 1, isAlive: true };
 
     // Join Supabase Realtime Broadcast room for Human vs Human matches!
     if (!this.match.isBot && !String(this.match.roomId).startsWith('local_')) {
       this._joinRoomChannel(this.match.roomId);
+      this._startDisconnectWatchdog();
     } else {
       this._scheduleBotRunner();
     }
 
     this.cb.onMatched?.(this.match);
+  }
+
+  _startDisconnectWatchdog() {
+    if (this.disconnectWatchTimer) clearInterval(this.disconnectWatchTimer);
+    this.disconnectWatchTimer = setInterval(async () => {
+      if (!this.matchActive || this.matchFinished || !this.match || this.match.isBot) return;
+      const now = Date.now();
+      if (now < this.match.startAt + 5500) {
+        this.lastOppTickAt = Math.max(this.lastOppTickAt, now - 2000);
+        return;
+      }
+      if (now - this.lastOppTickAt > 12000) {
+        // Opponent stopped sending live ticks for 12s -> resolve cleanly by forfeit!
+        clearInterval(this.disconnectWatchTimer);
+        this.disconnectWatchTimer = null;
+        const profile = this.getProfile();
+        if (!profile?.username || !profile?.session_token) return;
+        try {
+          const res = await callRpc('pt_1v1_forfeit_match', {
+            p_room_id: this.match.roomId,
+            p_username: profile.username,
+            p_session_token: profile.session_token,
+            p_forfeit_opponent: true,
+            p_my_distance: this.lastMyDistance,
+          });
+          if (res?.ok && res.finished) {
+            this._broadcastAndFinalize(res);
+          }
+        } catch {}
+      }
+    }, 3000);
   }
 
   _joinRoomChannel(roomId) {
@@ -485,6 +585,7 @@ export class MultiplayerClient {
 
       ch.on('broadcast', { event: 'state_tick' }, ({ payload }) => {
         if (!this.matchActive || this.matchFinished || !payload) return;
+        this.lastOppTickAt = Date.now();
         this.opponentState = {
           distance: Number(payload.distance) || 0,
           lane: Number(payload.lane ?? 1),
@@ -493,20 +594,55 @@ export class MultiplayerClient {
         this.cb.onOpponentTick?.(this.opponentState);
       });
 
+      ch.on('broadcast', { event: 'baton_throw' }, ({ payload }) => {
+        if (!this.matchActive || this.matchFinished || !payload || !this.match) return;
+        this.lastOppTickAt = Date.now();
+        if (this.match.myRole === 'thief') {
+          this.cb.onIncomingBaton?.({
+            lane: Number(payload.lane ?? 1),
+            senderName: this.match.opponent?.username || 'Police',
+          });
+        }
+      });
+
+      ch.on('broadcast', { event: 'baton_result' }, ({ payload }) => {
+        if (!this.matchActive || this.matchFinished || !payload || !this.match) return;
+        this.lastOppTickAt = Date.now();
+        if (this.match.myRole === 'police') {
+          this.cb.onBatonResult?.({
+            result: payload.result,
+            lane: Number(payload.lane ?? 1),
+          });
+        }
+      });
+
+      ch.on('broadcast', { event: 'player_stumbled' }, ({ payload }) => {
+        if (!this.matchActive || this.matchFinished || !payload || !this.match) return;
+        this.lastOppTickAt = Date.now();
+        if (this.match.myRole === 'police' && payload.role === 'thief') {
+          this.cb.onRivalStumbled?.({
+            role: payload.role,
+            reason: payload.reason || 'an obstacle',
+          });
+        }
+      });
+
       ch.on('broadcast', { event: 'player_crash' }, ({ payload }) => {
         if (!this.matchActive || this.matchFinished || !payload) return;
+        this.lastOppTickAt = Date.now();
         this.opponentState = {
           ...this.opponentState,
           distance: Math.max(this.opponentState.distance, Number(payload.distance) || 0),
           isAlive: false,
         };
         this.cb.onOpponentTick?.(this.opponentState);
-        // Wait 200ms (covers 150ms simultaneous-crash Draw window), then confirm authoritative winner from server!
+        // Wait 200ms (covers 150ms simultaneous-crash Draw window), then confirm authoritative round/series state from server!
         this._scheduleResolveCheck(200);
       });
 
       ch.on('broadcast', { event: 'callout' }, ({ payload }) => {
         if (!this.match || !payload?.id) return;
+        this.lastOppTickAt = Date.now();
         this.cb.onCallout?.({
           id: payload.id,
           senderRole: payload.senderRole,
@@ -518,6 +654,7 @@ export class MultiplayerClient {
 
       ch.on('broadcast', { event: 'chat_msg' }, ({ payload }) => {
         if (!this.match || !payload?.text) return;
+        this.lastOppTickAt = Date.now();
         const clean = sanitizeChatText(payload.text);
         if (!clean) return;
         this.cb.onChatMessage?.({
@@ -529,9 +666,10 @@ export class MultiplayerClient {
         });
       });
 
-      ch.on('broadcast', { event: 'match_end' }, ({ payload }) => {
-        if (!this.match || this.matchFinished || !payload?.winnerRole) return;
-        this._finalizeLocalMatch(payload);
+      ch.on('broadcast', { event: 'match_end' }, () => {
+        if (!this.match || this.matchFinished) return;
+        // Fetch authoritative role-tailored round/series payload (including swapped nextRound!) right from server!
+        this._scheduleResolveCheck(40);
       });
 
       ch.on('broadcast', { event: 'rematch_ready' }, ({ payload }) => {
@@ -572,6 +710,8 @@ export class MultiplayerClient {
     let botStumbleTimer = 0;
     let botCalloutsSent = 0;
     let nextCalloutDist = 110 + Math.floor(rng() * 110);
+    let nextBotBatonDist = oppRole === 'police' ? 140 + Math.floor(rng() * 110) : 999999;
+    let botBatonsThrown = 0;
     let lastTickMs = Date.now();
     let prevMyDist = 0;
 
@@ -608,18 +748,35 @@ export class MultiplayerClient {
       }
 
       // Gentle competitive rubber-band around true pace so duels stay thrillingly neck-and-neck (-18m..+18m)!
+      const botBatonStumbled = Date.now() < this.botStumbledUntil;
       const gap = botDist - curMyDist;
       const catchupBias = gap > 14 ? -0.07 : gap < -14 ? 0.07 : 0;
       const paceMult =
-        (botBoostTimer > 0 ? 1.18 : botStumbleTimer > 0 ? 0.78 : 0.99 + (rng() - 0.5) * 0.08) +
-        catchupBias;
+        (botBatonStumbled
+          ? 0.72
+          : botBoostTimer > 0
+          ? 1.18
+          : botStumbleTimer > 0
+          ? 0.78
+          : 0.99 + (rng() - 0.5) * 0.08) + catchupBias;
 
       if (myDelta > 0) {
-        botDist += myDelta * Math.max(0.68, Math.min(1.28, paceMult));
+        botDist += myDelta * Math.max(0.62, Math.min(1.28, paceMult));
       } else if (now - this.match.startAt > 1200) {
         // Fallback tick if player hasn't sent a distance tick yet
         const baseSpeed = Math.min(32.5, 16.8 + botDist * 0.0068);
         botDist += baseSpeed * dt * 0.62 * 0.5;
+      }
+
+      // Bot Police occasionally throws a dodgeable Baton at the human Thief (roadside-pickup pacing!)
+      if (oppRole === 'police' && botBatonsThrown < 4 && botDist >= nextBotBatonDist) {
+        botBatonsThrown++;
+        nextBotBatonDist = botDist + 230 + Math.floor(rng() * 150);
+        const aimLane = rng() < 0.78 ? this.lastMyLane : Math.floor(rng() * 3);
+        this.cb.onIncomingBaton?.({
+          lane: aimLane,
+          senderName: this.match.opponent?.username || 'Police',
+        });
       }
 
       if (rng() < 0.24) {
@@ -666,6 +823,7 @@ export class MultiplayerClient {
   sendStateTick({ distance, lane, isAlive }) {
     if (!this.matchActive || this.matchFinished || !this.match) return;
     this.lastMyDistance = Math.round(distance || 0);
+    this.lastMyLane = Number(lane ?? 1);
     const now = Date.now();
     if (now - this.lastStateTickSentAt < 200) return;
     this.lastStateTickSentAt = now;
@@ -676,11 +834,77 @@ export class MultiplayerClient {
         event: 'state_tick',
         payload: {
           distance: this.lastMyDistance,
-          lane: Number(lane ?? 1),
+          lane: this.lastMyLane,
           isAlive: Boolean(isAlive),
         },
       });
     }
+  }
+
+  /**
+   * Broadcast Police Baton Throw in 1v1 (or run realistic 0.78s Bot Thief dodge/stumble/double-strike resolution!).
+   */
+  sendBatonThrow({ lane, distance }) {
+    if (!this.matchActive || this.matchFinished || !this.match || this.match.myRole !== 'police') return;
+    const targetLane = Number(lane ?? 1);
+    if (!this.match.isBot && this.channel) {
+      this.channel.send({
+        type: 'broadcast',
+        event: 'baton_throw',
+        payload: { lane: targetLane, distance: Math.round(distance || 0) },
+      });
+      return;
+    }
+
+    // Bot Thief counterplay simulation after 0.78s flight time!
+    if (this.botBatonTimer) clearTimeout(this.botBatonTimer);
+    this.botBatonTimer = setTimeout(() => {
+      this.botBatonTimer = null;
+      if (!this.matchActive || this.matchFinished || !this.match) return;
+      const alreadyStumbling = Date.now() < this.botStumbledUntil;
+      const dodgeChance = alreadyStumbling ? 0.30 : 0.38;
+      if (Math.random() < dodgeChance) {
+        this.cb.onBatonResult?.({ result: 'dodged', lane: targetLane });
+        return;
+      }
+      if (alreadyStumbling) {
+        // 2ND BATON HIT WHILE STUMBLING -> DOUBLE-STRIKE ARREST!
+        this.cb.onBatonResult?.({ result: 'arrested', lane: targetLane });
+        this.opponentState = { ...this.opponentState, isAlive: false };
+        this.cb.onOpponentTick?.(this.opponentState);
+        if (this.botInterval) {
+          clearInterval(this.botInterval);
+          this.botInterval = null;
+        }
+        this._reportBotCrash(
+          Math.round(this.opponentState.distance || this.lastMyDistance),
+          0,
+          'Caught by a double Police baton strike!'
+        );
+      } else {
+        // 1ST BATON HIT -> 4.6s STUMBLE!
+        this.botStumbledUntil = Date.now() + 4600;
+        this.cb.onBatonResult?.({ result: 'stumbled', lane: targetLane });
+      }
+    }, 780);
+  }
+
+  sendBatonResult({ result, lane }) {
+    if (!this.match || this.match.isBot || !this.channel) return;
+    this.channel.send({
+      type: 'broadcast',
+      event: 'baton_result',
+      payload: { result, lane: Number(lane ?? 1) },
+    });
+  }
+
+  sendPlayerStumbled({ role, reason }) {
+    if (!this.match || this.match.isBot || !this.channel) return;
+    this.channel.send({
+      type: 'broadcast',
+      event: 'player_stumbled',
+      payload: { role, reason },
+    });
   }
 
   /**
@@ -753,7 +977,7 @@ export class MultiplayerClient {
   /**
    * Report local player's crash authoritatively to server + notify opponent immediately.
    */
-  async reportMyCrash({ distance, obstacleIndex }) {
+  async reportMyCrash({ distance, obstacleIndex, reason }) {
     if (!this.matchActive || this.matchFinished || this.myCrashed || !this.match) return;
     this.myCrashed = true;
     this.lastMyDistance = Math.round(distance || 0);
@@ -775,10 +999,11 @@ export class MultiplayerClient {
       obstacleIndex: payload.obstacleIndex,
       isBotCrash: false,
       opponentDistance: this.opponentState.distance,
+      reasonOverride: reason || null,
     });
   }
 
-  async _reportBotCrash(botDistance, obstacleIndex) {
+  async _reportBotCrash(botDistance, obstacleIndex, reasonOverride = null) {
     if (!this.matchActive || this.matchFinished || !this.match) return;
     const oppRole = this.match.opponent?.role || (this.match.myRole === 'police' ? 'thief' : 'police');
     await this._submitCrashToServer({
@@ -787,29 +1012,97 @@ export class MultiplayerClient {
       obstacleIndex,
       isBotCrash: true,
       opponentDistance: this.lastMyDistance,
+      reasonOverride,
     });
   }
 
-  async _submitCrashToServer({ role, distance, obstacleIndex, isBotCrash, opponentDistance }) {
+  _buildLocalFallbackRoundEnd({ winnerRole, reason, durationSeconds, finalDistances }) {
+    const curSeries = this.match.series || { roundNumber: 1, myWins: 0, oppWins: 0, mySlot: 1 };
+    const roundNumber = Number(curSeries.roundNumber || 1);
+    let myWins = Number(curSeries.myWins || 0);
+    let oppWins = Number(curSeries.oppWins || 0);
+    if (winnerRole === this.match.myRole) myWins++;
+    else if (winnerRole !== 'draw') oppWins++;
+
+    let seriesOver = false;
+    let nextMyRole = this.match.myRole === 'police' ? 'thief' : 'police';
+    if (roundNumber === 1) {
+      seriesOver = false;
+    } else if (roundNumber === 2) {
+      if (myWins !== oppWins) seriesOver = true;
+      else nextMyRole = Math.random() < 0.5 ? 'police' : 'thief';
+    } else {
+      seriesOver = true;
+    }
+
+    const now = Date.now();
+    const nextRound = !seriesOver
+      ? {
+          ok: true,
+          matched: true,
+          roomId: `local_${now.toString(36)}`,
+          seed: Math.floor(Math.random() * 2147480000) + 1000,
+          city: this.match.city,
+          startAt: now + 6200,
+          serverNow: now,
+          myRole: nextMyRole,
+          myCountry: this.match.myCountry,
+          isBot: true,
+          series: {
+            seriesId: curSeries.seriesId || this.match.roomId,
+            roundNumber: roundNumber + 1,
+            maxRounds: 3,
+            isTiebreaker: roundNumber + 1 >= 3,
+            mySlot: 1,
+            myWins,
+            oppWins,
+            p1Wins: myWins,
+            p2Wins: oppWins,
+          },
+          opponent: {
+            ...this.match.opponent,
+            role: nextMyRole === 'police' ? 'thief' : 'police',
+          },
+        }
+      : null;
+
+    return {
+      winnerRole,
+      reason,
+      durationSeconds,
+      finalDistances,
+      seriesOver,
+      seriesOutcome: seriesOver ? (myWins > oppWins ? 'win' : myWins < oppWins ? 'loss' : 'draw') : null,
+      roundNumber,
+      myWins,
+      oppWins,
+      nextRound,
+    };
+  }
+
+  async _submitCrashToServer({ role, distance, obstacleIndex, isBotCrash, opponentDistance, reasonOverride }) {
     if (!this.match || this.matchFinished) return;
 
     // Local fallback room (if offline)
     if (String(this.match.roomId).startsWith('local_')) {
       const winnerRole = role === 'police' ? 'thief' : 'police';
       const reason =
-        role === 'police'
+        reasonOverride ||
+        (role === 'police'
           ? 'Police crashed first — Thief escaped!'
-          : 'Thief crashed first — Police caught the suspect!';
+          : 'Thief crashed first — Police caught the suspect!');
       const dur = Math.max(1, Math.round((Date.now() - this.match.startAt) / 1000));
-      this._finalizeLocalMatch({
-        winnerRole,
-        reason,
-        durationSeconds: dur,
-        finalDistances: {
-          police: role === 'police' ? distance : opponentDistance,
-          thief: role === 'thief' ? distance : opponentDistance,
-        },
-      });
+      this._finalizeLocalMatch(
+        this._buildLocalFallbackRoundEnd({
+          winnerRole,
+          reason,
+          durationSeconds: dur,
+          finalDistances: {
+            police: role === 'police' ? distance : opponentDistance,
+            thief: role === 'thief' ? distance : opponentDistance,
+          },
+        })
+      );
       return;
     }
 
@@ -826,6 +1119,7 @@ export class MultiplayerClient {
         p_obstacle_index: Math.round(obstacleIndex || 0),
         p_is_bot_crash: Boolean(isBotCrash),
         p_opponent_distance: opponentDistance != null ? Math.round(opponentDistance) : null,
+        p_reason_override: reasonOverride || null,
       });
 
       if (res?.ok && res.finished) {
@@ -834,21 +1128,23 @@ export class MultiplayerClient {
         this._scheduleResolveCheck(Number(res.waitMs || 200));
       }
     } catch {
-      // Fallback local determination if network drops right at crash
       const winnerRole = role === 'police' ? 'thief' : 'police';
       const reason =
-        role === 'police'
+        reasonOverride ||
+        (role === 'police'
           ? 'Police crashed first — Thief escaped!'
-          : 'Thief crashed first — Police caught the suspect!';
-      this._finalizeLocalMatch({
-        winnerRole,
-        reason,
-        durationSeconds: Math.max(1, Math.round((Date.now() - this.match.startAt) / 1000)),
-        finalDistances: {
-          police: role === 'police' ? distance : opponentDistance,
-          thief: role === 'thief' ? distance : opponentDistance,
-        },
-      });
+          : 'Thief crashed first — Police caught the suspect!');
+      this._finalizeLocalMatch(
+        this._buildLocalFallbackRoundEnd({
+          winnerRole,
+          reason,
+          durationSeconds: Math.max(1, Math.round((Date.now() - this.match.startAt) / 1000)),
+          finalDistances: {
+            police: role === 'police' ? distance : opponentDistance,
+            thief: role === 'thief' ? distance : opponentDistance,
+          },
+        })
+      );
     }
   }
 
@@ -881,9 +1177,19 @@ export class MultiplayerClient {
       reason: res.reason,
       finalDistances: res.finalDistances || { police: 0, thief: 0 },
       durationSeconds: Number(res.durationSeconds || 0),
+      seriesOver: res.seriesOver !== false,
+      seriesOutcome: res.seriesOutcome || null,
+      roundNumber: Number(res.roundNumber || this.match?.series?.roundNumber || 1),
+      myWins: Number(res.myWins ?? this.match?.series?.myWins ?? 0),
+      oppWins: Number(res.oppWins ?? this.match?.series?.oppWins ?? 0),
+      nextRound: res.nextRound || null,
     };
     if (!this.match?.isBot && this.channel) {
-      this.channel.send({ type: 'broadcast', event: 'match_end', payload: endPayload });
+      this.channel.send({
+        type: 'broadcast',
+        event: 'match_end',
+        payload: { roomId: this.match.roomId, winnerRole: res.winnerRole },
+      });
     }
     this._finalizeLocalMatch(endPayload);
   }
@@ -895,16 +1201,23 @@ export class MultiplayerClient {
     this._clearMatchTimers();
 
     const myRole = this.match.myRole;
-    const outcome =
+    const roundOutcome =
       endPayload.winnerRole === 'draw'
         ? 'draw'
         : endPayload.winnerRole === myRole
         ? 'win'
         : 'loss';
 
-    this.cb.onMatchEnd?.({
+    const seriesOver = endPayload.seriesOver !== false || !endPayload.nextRound;
+    const finalOutcome = seriesOver
+      ? endPayload.seriesOutcome || roundOutcome
+      : roundOutcome;
+
+    const fullPayload = {
       ...endPayload,
-      outcome,
+      outcome: finalOutcome,
+      roundOutcome,
+      seriesOver,
       myRole,
       myCountry: this.match.myCountry,
       matchMode: this.match.matchMode,
@@ -912,7 +1225,23 @@ export class MultiplayerClient {
       roomId: this.match.roomId,
       city: this.match.city,
       opponent: this.match.opponent,
-    });
+    };
+
+    if (!seriesOver && endPayload.nextRound) {
+      // Series continues -> Show crisp Round Intermission banner, then launch Round 2 / Round 3 seamlessly!
+      this.cb.onRoundEnd?.(fullPayload);
+      const nextPayload = endPayload.nextRound;
+      const serverNow = Number(nextPayload.serverNow || Date.now());
+      const msUntilStart = Math.max(3200, Number(nextPayload.startAt) - serverNow);
+      const intermissionMs = Math.max(2200, Math.min(3100, msUntilStart - 3100));
+      this.nextRoundTimer = setTimeout(() => {
+        this.nextRoundTimer = null;
+        this._enterMatch(nextPayload);
+      }, intermissionMs);
+      return;
+    }
+
+    this.cb.onMatchEnd?.(fullPayload);
   }
 
   /**

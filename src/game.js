@@ -38,6 +38,8 @@ import {
   createOpenGutter,
   createNairaCoin,
   createVehiclePickup,
+  createBatonPickup,
+  createThrownBaton,
   createShortcutGate,
   createLagosBuilding,
   createPalmTree,
@@ -155,7 +157,16 @@ export class LagosRunnerGame {
     this.suspectDustTimer = 0;
     this.suspectCharPerks = this.store?.getEquippedSpecs()?.thiefChar?.perks || {};
     this.copStumbleTimer = 0;
+    this.thiefStumbleTimer = 0;
     this.arrestsInRun = 0;
+
+    // Policeman Baton Throw Superpower (Starts with 1 baton; earn more via roadside pickups up to 3!)
+    this.batonAmmo = 1;
+    this.batonMaxAmmo = 3;
+    this.batonCooldown = 0;
+    this.batonThrowAnimTimer = 0;
+    this.thrownBatons = [];
+    this.incomingBaton = null;
 
     // 1v1 Multiplayer & Deterministic Shared-Seed State
     this.matchMode = 'solo'; // 'solo' | '1v1_human' | '1v1_bot'
@@ -163,8 +174,8 @@ export class LagosRunnerGame {
     this.seededRng = null;
     this.obstacleIndex = 0;
     this.lastCountdownNum = -1;
-    this.next1v1JunctionDist = 420;
-    this.rival1v1State = { distance: 0, lane: 1, isAlive: true, crashBurstDone: false };
+    this.next1v1JunctionDist = 360;
+    this.rival1v1State = { distance: 0, lane: 1, isAlive: true, crashBurstDone: false, stumbledUntil: 0 };
 
     // Police chaser state
     this.policeDist = 3.2;
@@ -902,12 +913,14 @@ export class LagosRunnerGame {
     this.seededRng = createSeededRng(matchPayload.seed);
     this.obstacleIndex = 0;
     this.lastCountdownNum = 4;
-    this.next1v1JunctionDist = 420;
-    this.nextMilestoneDist = 260;
+    this.next1v1JunctionDist = 360;
+    this.nextMilestoneDist = 300;
+    this.batonAmmo = 1;
+    this.batonCooldown = 0;
 
     // Keep BOTH Police & Thief 3D actors visibly chasing on screen in 1v1 (human AND bot fallback — reuses existing rigs!)
     this._mountRoleActors();
-    this.rival1v1State = { distance: 0, lane: 1, isAlive: true, crashBurstDone: false };
+    this.rival1v1State = { distance: 0, lane: 1, isAlive: true, crashBurstDone: false, stumbledUntil: 0 };
     this.thief.laptop.position.set(-0.32, 1.15, 0.08);
     this.thief.laptop.rotation.set(0.1, Math.PI / 2, 0.25);
     this.thief.laptop.scale.setScalar(0.75);
@@ -958,6 +971,7 @@ export class LagosRunnerGame {
       lane: Math.max(0, Math.min(2, Number(oppState.lane ?? 1))),
       isAlive: nextAlive,
       crashBurstDone: alreadyBurst,
+      stumbledUntil: this.rival1v1State?.stumbledUntil || 0,
     };
     if (prevAlive && !nextAlive && !alreadyBurst && this.is1v1()) {
       this.rival1v1State.crashBurstDone = true;
@@ -1007,6 +1021,97 @@ export class LagosRunnerGame {
     this.matchInfo = null;
     this.seededRng = null;
     this.returnToMenu();
+  }
+
+  /**
+   * POLICEMAN BATON THROW SUPERPOWER (Solo Police + 1v1 Police):
+   * Launches a spinning 3D baton straight down the Police's current lane!
+   * - 1st hit stumbles the Thief (~4.6s) without immediately busting them.
+   * - 2nd hit while still stumbling (or hitting a light obstacle while stumbling) arrests/crashes them!
+   */
+  throwBaton() {
+    if (this.state !== 'PLAYING') return { ok: false };
+    if (this.role !== 'police') return { ok: false };
+    if (this.batonAmmo <= 0 || this.batonCooldown > 0) return { ok: false };
+    if (this.activePerk === 'private_jet') return { ok: false };
+
+    this.batonAmmo--;
+    this.batonCooldown = 1.4;
+    this.batonThrowAnimTimer = 0.28;
+    this.sfx.playBatonThrow();
+    this.ui.updateBatonHUD?.(this.batonAmmo, this.batonCooldown, false);
+
+    const mesh = createThrownBaton();
+    const x = LANE_X[this.lane];
+    const y = this.playerY + 1.28;
+    mesh.position.set(x, y, -0.7);
+    this.scene.add(mesh);
+
+    this.thrownBatons.push({
+      mesh,
+      lane: this.lane,
+      x,
+      y,
+      z: -0.7,
+      is1v1Shot: this.is1v1(),
+      resolved: false,
+    });
+
+    if (this.is1v1()) {
+      this.ui.on1v1BatonThrow?.({
+        lane: this.lane,
+        distance: Math.floor(this.distance),
+      });
+    }
+    return { ok: true, ammo: this.batonAmmo, cooldown: this.batonCooldown };
+  }
+
+  /**
+   * THIEF 1v1 COUNTERPLAY: Incoming Police Baton flies from behind down `lane` over 0.78s!
+   * Swipe out of that lane (or jump) in time to dodge; stay in lane to get stumbled (1st hit) or arrested (2nd hit while stumbling)!
+   */
+  receiveIncomingBaton({ lane }) {
+    if (this.state !== 'PLAYING' || !this.is1v1() || this.role !== 'thief') return;
+    if (this.incomingBaton?.mesh) {
+      this.scene.remove(this.incomingBaton.mesh);
+    }
+    const targetLane = Math.max(0, Math.min(2, Number(lane ?? 1)));
+    const mesh = createThrownBaton();
+    mesh.position.set(LANE_X[targetLane], 1.28, 7.6);
+    this.scene.add(mesh);
+
+    this.incomingBaton = {
+      lane: targetLane,
+      timeLeft: 0.78,
+      totalTime: 0.78,
+      mesh,
+    };
+    this.sfx.playBatonWarn();
+    this.ui.showBatonWarning?.(targetLane, 0.78);
+  }
+
+  /**
+   * Live 3D feedback on the Police screen when their thrown baton (or a light obstacle) stumbles/arrests the 1v1 Thief!
+   */
+  apply1v1RivalBatonFeedback({ result, isObstacleStumble = false }) {
+    if (!this.is1v1() || this.role !== 'police') return;
+    const rx = this.suspectX;
+    const ry = this.suspectY + 1.25;
+    const rz = -this.suspectDist;
+
+    if (result === 'stumbled') {
+      this.rival1v1State.stumbledUntil = Date.now() + 4600;
+      this._spawnCrashScatter(new THREE.Vector3(rx, ry, rz), 0x38bdf8, 22);
+      if (!isObstacleStumble) this.sfx.playBatonHit(false);
+    } else if (result === 'arrested') {
+      this._spawnCrashScatter(new THREE.Vector3(rx, ry, rz), 0xffd13b, 32);
+      this.sfx.playBatonHit(true);
+    } else if (result === 'blocked') {
+      this._spawnCrashScatter(new THREE.Vector3(rx, ry, rz), 0xffcf33, 14);
+      this.sfx.playNearMiss(0);
+    } else if (result === 'dodged') {
+      this.sfx.playNearMiss(0);
+    }
   }
 
   _trigger1v1Crash(reason, obstacleIndex = 0) {
@@ -1068,6 +1173,7 @@ export class LagosRunnerGame {
     this.camera.lookAt(0, 1.35, -9.5);
     this.ui.enterGameplayUI({ is1v1: false });
     if (this.ui.updateArrestsHUD) this.ui.updateArrestsHUD(this.arrestsInRun, this.role === 'police');
+    this.ui.updateBatonHUD?.(this.role === 'police' ? this.batonAmmo : -1, 0, false);
     this.sfx.setCityAmbience(true);
     this.sfx.playPoliceWhistle(0.45);
     this.sfx.playVoice(this.city.voices.introCatch, true);
@@ -1250,11 +1356,23 @@ export class LagosRunnerGame {
     this.suspectDustTimer = 0;
     this.suspectCharPerks = this.store?.getEquippedSpecs()?.thiefChar?.perks || {};
     this.copStumbleTimer = 0;
+    this.thiefStumbleTimer = 0;
     this.arrestsInRun = 0;
+    this.batonAmmo = 1;
+    this.batonCooldown = 0;
+    this.batonThrowAnimTimer = 0;
+    this.thrownBatons.forEach((b) => this.scene.remove(b.mesh));
+    this.thrownBatons = [];
+    if (this.incomingBaton?.mesh) {
+      this.scene.remove(this.incomingBaton.mesh);
+    }
+    this.incomingBaton = null;
+    this.ui.showBatonWarning?.(-1, 0);
+    this.ui.updateBatonHUD?.(this.role === 'police' ? this.batonAmmo : -1, 0, false);
     this.obstacleIndex = 0;
     this.lastCountdownNum = -1;
     this.next1v1JunctionDist = 360;
-    this.rival1v1State = { distance: 0, lane: 1, isAlive: true, crashBurstDone: false };
+    this.rival1v1State = { distance: 0, lane: 1, isAlive: true, crashBurstDone: false, stumbledUntil: 0 };
     this._endSuspectPerk();
     if (this.suspectGroup) {
       this.suspectGroup.position.set(0, 0, -this.suspectDist);
@@ -1640,19 +1758,27 @@ export class LagosRunnerGame {
       this._spawnObstacle(fairType, safeLane, spawnZ);
       thisWaveNeededJump = true;
     } else {
-      // Strictly identical perk/coin probabilities for both Police & Thief in 1v1!
+      // Strictly identical PRNG consumption for both Police & Thief in 1v1!
       const roll = this._rand();
       const heatPerkScale = heat >= 5 ? 0.78 : heat === 4 ? 0.88 : 1.0;
       const baseVehRate = (is1v1 ? 0.068 : isCop ? 0.092 : 0.062) * heatPerkScale;
       const vehCap = is1v1 ? 0.068 : isCop ? 0.15 : 0.115;
       const vehThreshold = is1v1 ? baseVehRate : Math.min(vehCap, baseVehRate * (this.bonuses?.vehicleRateMult || 1));
       const foodChance = (is1v1 ? 0.065 : isCop ? 0.08 : 0.06) * heatPerkScale;
+      const batonChance = is1v1 || isCop ? 0.13 : 0;
       if (roll < vehThreshold) {
         const v = ['private_jet', 'gle', 'uber', 'okada'][Math.floor(this._rand() * 4)];
         this._spawnPickup(v, safeLane, spawnZ);
       } else if (roll < vehThreshold + foodChance) {
         this._spawnPickup('suya', safeLane, spawnZ);
-      } else if (roll < 0.50) {
+      } else if (roll < vehThreshold + foodChance + batonChance) {
+        // Roadside Baton pickup for Police ONLY (in 1v1 Thief gets a single deterministic Naira coin with 0 extra PRNG calls!)
+        if (this.role === 'police') {
+          this._spawnPickup('baton', safeLane, spawnZ);
+        } else {
+          this._spawnSingleCoin(safeLane, spawnZ, 1.08, false);
+        }
+      } else if (roll < 0.56) {
         this._spawnCoinLine(safeLane, spawnZ, 2 + Math.floor(this._rand() * 3), heat >= 4);
       }
     }
@@ -1833,7 +1959,12 @@ export class LagosRunnerGame {
   }
 
   _spawnPickup(type, lane, z) {
-    const mesh = type === 'suya' ? createSuyaPickup() : createVehiclePickup(type);
+    const mesh =
+      type === 'suya'
+        ? createSuyaPickup()
+        : type === 'baton'
+        ? createBatonPickup()
+        : createVehiclePickup(type);
     const y = type === 'suya' ? 1.18 : 0.1;
     mesh.position.set(LANE_X[lane], y, z);
     this.scene.add(mesh);
@@ -2218,7 +2349,11 @@ export class LagosRunnerGame {
       return;
     }
 
-    // In 1v1 Multiplayer: pure first-to-crash skill rule (no extra-life revives or solo stumbles)!
+    // In 1v1 Multiplayer: Unified Stumble + Baton Combo Rule!
+    // - Heavy obstacles (Danfo, Keke, Patrol Van, Oncoming Okada, Front Police) = Instant Crash!
+    // - Light obstacles (Hawker, Suya Stand, Barrier, Gutter, Overhead):
+    //   1st hit while healthy = 4.6s Stumble (exposes Thief to a single finishing Baton strike OR 2nd obstacle crash!)
+    //   2nd hit while ALREADY stumbling (from a Baton OR another light hit) = Instant Crash!
     if (this.is1v1()) {
       const isCop1v1 = this.role === 'police';
       const crashLabel =
@@ -2232,11 +2367,32 @@ export class LagosRunnerGame {
           ? 'a Keke Napep'
           : obs.kind === 'barrier'
           ? 'a road barrier'
+          : obs.kind === 'overhead'
+          ? 'an overhead canopy'
+          : obs.kind === 'gutter'
+          ? 'an open gutter'
           : 'an obstacle';
-      const r = isCop1v1
-        ? `You crashed into ${crashLabel}!`
-        : `You crashed into ${crashLabel}!`;
-      this._trigger1v1Crash(r, obs.obstacleIndex || this.obstacleIndex);
+
+      const alreadyStumbling = isCop1v1 ? this.copStumbleTimer > 0 : this.thiefStumbleTimer > 0;
+      if (obs.heavy || alreadyStumbling) {
+        const r = alreadyStumbling && !obs.heavy
+          ? `Crashed into ${crashLabel} while stumbling!`
+          : `You crashed into ${crashLabel}!`;
+        this._trigger1v1Crash(r, obs.obstacleIndex || this.obstacleIndex);
+        return;
+      }
+
+      // 1st Light Hit while healthy -> 4.6s Stumble State!
+      this.sfx.playCrash(false);
+      this._triggerShake(0.32, 0.34);
+      this._spawnCrashScatter(obs.mesh.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 0xffc800, 20);
+      obs.mesh.visible = false;
+      if (isCop1v1) {
+        this.copStumbleTimer = 4.6;
+      } else {
+        this.thiefStumbleTimer = 4.6;
+        this.ui.on1v1PlayerStumbled?.({ role: 'thief', reason: crashLabel });
+      }
       return;
     }
 
@@ -2773,9 +2929,12 @@ export class LagosRunnerGame {
 
     if (this.role === 'police') {
       // Visual gap keeps the fleeing Thief prominent & clearly in frame ahead of the Police at all times (3.4m..12.2m)!
-      const targetDist = rival.isAlive
-        ? THREE.MathUtils.clamp(7.0 + gap * 0.14, 3.4, 12.2)
-        : 2.0;
+      const rivalStumbling = (rival.stumbledUntil || 0) > Date.now();
+      const targetDist = !rival.isAlive
+        ? 2.0
+        : rivalStumbling
+        ? THREE.MathUtils.clamp(5.2 + gap * 0.12, 2.8, 9.2)
+        : THREE.MathUtils.clamp(7.0 + gap * 0.14, 3.4, 12.2);
       this.suspectDist = THREE.MathUtils.lerp(this.suspectDist, targetDist, Math.min(1, dt * 3.8));
       const zPos = -this.suspectDist;
 
@@ -2934,7 +3093,8 @@ export class LagosRunnerGame {
         this.suspectGroup.visible = true;
         this.suspectGroup.position.set(this.suspectX, this.suspectY, zPos);
         this.suspectGroup.rotation.y = 0;
-        this.suspectGroup.rotation.z = THREE.MathUtils.clamp(latVel * -0.025, -0.35, 0.35);
+        const rWobble = rivalStumbling ? Math.sin(this.elapsed * 28) * 0.18 : 0;
+        this.suspectGroup.rotation.z = THREE.MathUtils.clamp(latVel * -0.025, -0.35, 0.35) + rWobble;
       }
       this.thief.root.visible = true;
       this.thief.root.rotation.y = Math.PI;
@@ -3064,6 +3224,7 @@ export class LagosRunnerGame {
       this.sfx.setCityAmbience(true);
       this.ui.enterGameplayUI();
       if (this.ui.updateArrestsHUD) this.ui.updateArrestsHUD(0, true);
+      this.ui.updateBatonHUD?.(this.batonAmmo, 0, false);
       return;
     }
 
@@ -3222,7 +3383,28 @@ export class LagosRunnerGame {
     else if (this.activePerk === 'uber') perkSpeedBonus = 6.5;
     else if (this.activePerk === 'suya') perkSpeedBonus = 5.5;
 
-    this.currentSpeed = this.baseSpeed + perkSpeedBonus;
+    // Tick stumble & baton cooldown timers cleanly
+    if (this.batonCooldown > 0) {
+      this.batonCooldown = Math.max(0, this.batonCooldown - dt);
+      if (this.role === 'police') {
+        this.ui.updateBatonHUD?.(this.batonAmmo, this.batonCooldown, false);
+      }
+    }
+    if (this.batonThrowAnimTimer > 0) {
+      this.batonThrowAnimTimer = Math.max(0, this.batonThrowAnimTimer - dt);
+    }
+    if (this.thiefStumbleTimer > 0) {
+      this.thiefStumbleTimer = Math.max(0, this.thiefStumbleTimer - dt);
+    }
+    if (is1v1 && this.copStumbleTimer > 0) {
+      this.copStumbleTimer = Math.max(0, this.copStumbleTimer - dt);
+    }
+
+    // Brief pace dip right after getting hit by a baton or light obstacle (recovers cleanly as stumble fades!)
+    const activeStumble = this.role === 'police' ? this.copStumbleTimer : this.thiefStumbleTimer;
+    const stumbleSlowMult = activeStumble > 3.0 ? 0.84 : activeStumble > 1.5 ? 0.92 : 1.0;
+
+    this.currentSpeed = (this.baseSpeed + perkSpeedBonus) * stumbleSlowMult;
     this.runDuration += dt;
     const dz = this.currentSpeed * dt;
     this.distance += dz * 0.62;
@@ -3406,7 +3588,11 @@ export class LagosRunnerGame {
 
     this.playerGroup.position.set(this.playerX, this.playerY, 0);
     const leanFactor = isFlying ? -0.055 : this.activePerk === 'okada' ? -0.048 : -0.022;
-    this.playerGroup.rotation.z = THREE.MathUtils.clamp(lateralVel * leanFactor, -0.45, 0.45);
+    const stumbleWobble = activeStumble > 0 ? Math.sin(this.elapsed * 26) * 0.14 : 0;
+    this.playerGroup.rotation.z = THREE.MathUtils.clamp(lateralVel * leanFactor, -0.45, 0.45) + stumbleWobble;
+    if (is1v1 && !this.activePerk) {
+      this.ui.setVignette(activeStumble > 0 ? 'danger' : '');
+    }
 
     // Feed live gameplay state into Adaptive Audio Engine every frame!
     this.sfx.updateAdaptive({
@@ -3469,7 +3655,13 @@ export class LagosRunnerGame {
       }
     }
 
-    // 3. Rival Counterpart: Live 3D rival chase in 1v1 (both Human & Bot fallback!) + Solo Police/Thief chase!
+      // Update Thrown 3D Batons (Police Throw -> Flies forward down lane, stumbles/arrests AI Suspect in Solo!)
+      this._updateThrownBatons(dt);
+      // Update Incoming 1v1 Police Baton (Thief Counterplay -> 0.78s flight from behind!)
+      this._updateIncomingBaton(dt, isFlying);
+      if (this.state !== 'PLAYING') return;
+
+      // 3. Rival Counterpart: Live 3D rival chase in 1v1 (both Human & Bot fallback!) + Solo Police/Thief chase!
     if (is1v1) {
       this.ui.on1v1StateTick?.({
         distance: this.distance,
@@ -3837,13 +4029,14 @@ export class LagosRunnerGame {
       p.mesh.position.z = p.z;
       p.mesh.rotation.y += dt * 3.4;
 
-      // AI Thief steals road perks in Solo Police mode only (in 1v1, each player runs on their own instance!)
+      // AI Thief steals road perks in Solo Police mode only (NEVER steals Police Batons!)
       if (
         !is1v1 &&
         this.role === 'police' &&
         !p.collected &&
         p.type !== 'coin' &&
         p.type !== 'note' &&
+        p.type !== 'baton' &&
         Math.abs(p.z - suspectZPos) < 1.65 &&
         Math.abs(p.x - this.suspectX) < 1.38 &&
         Math.abs((p.y ?? 1.1) - (this.suspectY + 1.0)) < 2.2
@@ -3869,6 +4062,15 @@ export class LagosRunnerGame {
           this.coinCombo++;
           this.coinComboTimer = 1.2;
           this.sfx.playCoin(this.coinCombo);
+        } else if (p.type === 'baton') {
+          if (this.batonAmmo < this.batonMaxAmmo) {
+            this.batonAmmo++;
+          } else {
+            this.naira += 100;
+          }
+          this._spawnCrashScatter(new THREE.Vector3(this.playerX, this.playerY + 1.1, -0.3), 0x38bdf8, 12);
+          this.sfx.playCoin(8);
+          this.ui.updateBatonHUD?.(this.batonAmmo, this.batonCooldown, true);
         } else {
           this._activatePerk(p.type);
         }
@@ -3939,6 +4141,123 @@ export class LagosRunnerGame {
     this.thief.leftArm.shoulder.rotation.x = -0.35 + s * 0.15;
   }
 
+  _updateThrownBatons(dt) {
+    for (let i = this.thrownBatons.length - 1; i >= 0; i--) {
+      const b = this.thrownBatons[i];
+      b.z -= 38 * dt;
+      b.mesh.position.set(b.x, b.y, b.z);
+      b.mesh.rotation.x -= dt * 22;
+
+      if (!b.is1v1Shot && !b.resolved && this.role === 'police') {
+        const suspectZ = -this.suspectDist;
+        if (b.z <= suspectZ + 0.95 && b.z >= suspectZ - 1.8) {
+          const dx = Math.abs(b.x - this.suspectX);
+          const dy = Math.abs(b.y - (this.suspectY + 1.1));
+          if (dx < 1.35 && dy < 2.0 && this.suspectPerk !== 'private_jet') {
+            b.resolved = true;
+            this.scene.remove(b.mesh);
+            this.thrownBatons.splice(i, 1);
+
+            if (this.suspectPerk === 'gle') {
+              // Metallic bounce off GLE roof!
+              this._spawnCrashScatter(new THREE.Vector3(this.suspectX, this.suspectY + 1.4, suspectZ), 0xffd13b, 16);
+              this.sfx.playNearMiss(0);
+              continue;
+            }
+            if (this.suspectPerk === 'uber' && this.suspectUberShield) {
+              this.suspectUberShield = false;
+              this._endSuspectPerk();
+              this._spawnCrashScatter(new THREE.Vector3(this.suspectX, this.suspectY + 1.3, suspectZ), 0x38bdf8, 18);
+              this.sfx.playBatonHit(false);
+              continue;
+            }
+            if (this.suspectStumbleTimer > 0) {
+              // 2ND BATON HIT WHILE STUMBLING -> INSTANT ARREST!
+              this.sfx.playBatonHit(true);
+              this._onSuspectArrested(true);
+              return;
+            }
+            // 1ST BATON HIT -> STUMBLE STATE (4.6s) + shrink chase gap!
+            this.suspectStumbleTimer = 4.6;
+            this.suspectStumbleCount = 1;
+            this.suspectDist = Math.max(2.3, this.suspectDist - 2.8);
+            this._triggerShake(0.22, 0.24);
+            this._spawnCrashScatter(new THREE.Vector3(this.suspectX, this.suspectY + 1.25, suspectZ), 0x38bdf8, 22);
+            this.sfx.playBatonHit(false);
+            this.sfx.playVoice(this.city.voices.chaseCatch, false, 0);
+            continue;
+          }
+        }
+      }
+
+      if (b.z < -26) {
+        this.scene.remove(b.mesh);
+        this.thrownBatons.splice(i, 1);
+      }
+    }
+  }
+
+  _updateIncomingBaton(dt, isFlying) {
+    if (!this.incomingBaton) return;
+    const inc = this.incomingBaton;
+    inc.timeLeft -= dt;
+    const progress = THREE.MathUtils.clamp(1 - inc.timeLeft / inc.totalTime, 0, 1);
+    if (inc.mesh) {
+      inc.mesh.position.set(LANE_X[inc.lane], 1.25, THREE.MathUtils.lerp(7.6, -0.4, progress));
+      inc.mesh.rotation.x -= dt * 24;
+    }
+
+    if (inc.timeLeft <= 0) {
+      if (inc.mesh) this.scene.remove(inc.mesh);
+      this.incomingBaton = null;
+      this.ui.showBatonWarning?.(-1, 0);
+
+      // Protected by Private Jet or GLE -> Blocked/Dodged cleanly!
+      if (isFlying || this.activePerk === 'gle') {
+        if (this.activePerk === 'gle') {
+          this._spawnCrashScatter(new THREE.Vector3(this.playerX, 1.4, 0), 0xffd13b, 16);
+        }
+        this.sfx.playBatonDodge();
+        this.ui.on1v1BatonResult?.({ result: 'blocked', lane: inc.lane });
+        return;
+      }
+
+      // Reflex Counterplay: Swiped out of the targeted lane OR jumped high over it -> DODGED!
+      const inTargetLane = Math.abs(this.playerX - LANE_X[inc.lane]) < 1.25;
+      const jumpedOver = this.playerY > 1.2;
+      if (!inTargetLane || jumpedOver) {
+        this.sfx.playBatonDodge();
+        this.ui.on1v1BatonResult?.({ result: 'dodged', lane: inc.lane });
+        return;
+      }
+
+      // Uber Shield absorbs 1 baton hit cleanly!
+      if (this.activePerk === 'uber' && this.uberShield) {
+        this.uberShield = false;
+        this._endPerk();
+        this._spawnCrashScatter(new THREE.Vector3(this.playerX, 1.3, 0), 0x38bdf8, 18);
+        this.sfx.playBatonHit(false);
+        this.ui.on1v1BatonResult?.({ result: 'blocked', lane: inc.lane });
+        return;
+      }
+
+      // DIRECT BATON HIT ON THIEF!
+      if (this.thiefStumbleTimer > 0) {
+        // ALREADY STUMBLING -> DOUBLE-STRIKE ARREST!
+        this.sfx.playBatonHit(true);
+        this.ui.on1v1BatonResult?.({ result: 'arrested', lane: inc.lane });
+        this._trigger1v1Crash('Caught by a double Police baton strike!', this.obstacleIndex);
+      } else {
+        // 1ST BATON HIT -> 4.6s STUMBLE!
+        this.thiefStumbleTimer = 4.6;
+        this.sfx.playBatonHit(false);
+        this._triggerShake(0.32, 0.36);
+        this._spawnCrashScatter(new THREE.Vector3(this.playerX, this.playerY + 1.25, 0), 0x38bdf8, 22);
+        this.ui.on1v1BatonResult?.({ result: 'stumbled', lane: inc.lane });
+      }
+    }
+  }
+
   _animatePolice(dt, rate) {
     this.policeCycle += dt * rate;
     const s = Math.sin(this.policeCycle);
@@ -3948,7 +4267,10 @@ export class LagosRunnerGame {
     this.police.leftLeg.knee.rotation.x = Math.max(0, -s * 0.85);
     this.police.rightLeg.knee.rotation.x = Math.max(0, s * 0.85);
     this.police.leftArm.shoulder.rotation.x = -s * 0.85;
-    this.police.rightArm.shoulder.rotation.x = -1.75 + Math.sin(this.policeCycle * 1.1) * 0.48;
+    this.police.rightArm.shoulder.rotation.x =
+      this.batonThrowAnimTimer > 0
+        ? -2.85 + (0.28 - this.batonThrowAnimTimer) * 7.5
+        : -1.75 + Math.sin(this.policeCycle * 1.1) * 0.48;
   }
 
   _updateParticles(dt) {

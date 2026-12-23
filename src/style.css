@@ -2454,6 +2454,10 @@ body,
   color: rgba(255, 255, 255, 0.7);
 }
 
+.queue-player-badge:empty {
+  display: none;
+}
+
 .duel-player-name {
   font-size: 13px;
   max-width: 115px;
@@ -2650,6 +2654,10 @@ body,
   font-size: 13px;
   font-weight: 700;
   color: #f8fafc;
+}
+
+.queue-player-badge:empty {
+  display: none;
 }
 
 .duel-player-name {
@@ -3246,6 +3254,204 @@ body,
   background: #1b382b;
   border-color: #458e6c;
   color: #ffffff;
+}
+
+/* ==================== BEST-OF-3 SERIES & POLICEMAN BATON SUPERPOWER UI ==================== */
+.rival-series-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: #1b2f24;
+  border: 1px solid #f5c527;
+  color: #fde068;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.countdown-round-chip {
+  display: inline-block;
+  padding: 4px 12px;
+  margin-bottom: 8px;
+  border-radius: 999px;
+  background: #152b20;
+  border: 1px solid #f5c527;
+  color: #fde068;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.intermission-card {
+  max-width: min(360px, 90vw);
+  border-color: #19e07e;
+}
+
+.interm-headline {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 24px;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: 0.03em;
+}
+
+.interm-headline.win { color: #4ef29e; }
+.interm-headline.loss { color: #fb7185; }
+.interm-headline.draw { color: #fde068; }
+
+.interm-score {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 38px;
+  font-weight: 800;
+  color: #f5c527;
+  margin: 4px 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.interm-next-role {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #13281e;
+  border: 1px solid #2b5942;
+  color: #e8fbf1;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.mres-series-score {
+  display: inline-block;
+  margin: 6px 0 4px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: #14271e;
+  border: 1px solid #f5c527;
+  color: #fde068;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Thumb-Friendly Policeman Baton Throw Action Button (Right Edge, Non-Blocking) */
+.baton-throw-btn {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(92px, calc(env(safe-area-inset-bottom) + 84px));
+  z-index: 22;
+  pointer-events: auto;
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
+  background: #1d4ed8;
+  border: 2.5px solid #60a5fa;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(29, 78, 216, 0.55);
+  transition: transform 0.1s ease, background 0.14s ease, opacity 0.14s ease;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.baton-throw-btn:active:not(:disabled) {
+  transform: scale(0.92);
+  background: #2563eb;
+}
+
+.baton-throw-btn:disabled,
+.baton-throw-btn.empty,
+.baton-throw-btn.cooling {
+  background: #172333;
+  border-color: #334155;
+  color: #94a3b8;
+  box-shadow: none;
+  opacity: 0.72;
+  cursor: default;
+}
+
+.baton-throw-btn.pickup-pop {
+  border-color: #ffd13b;
+  box-shadow: 0 0 0 5px rgba(255, 209, 59, 0.35), 0 8px 22px rgba(29, 78, 216, 0.65);
+  transform: scale(1.1);
+}
+
+.baton-btn-icon {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.baton-btn-label {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.baton-ammo-badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #f5c527;
+  color: #161103;
+  border: 2px solid #0b1611;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 12px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.baton-throw-btn.empty .baton-ammo-badge {
+  background: #475569;
+  color: #e2e8f0;
+}
+
+/* Thief Incoming Police Baton Warning Pill (zero blur, crisp instant readability!) */
+.baton-warning-pill {
+  position: fixed;
+  top: 118px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 23;
+  pointer-events: none;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: #7f1d1d;
+  border: 2px solid #f5c527;
+  color: #fef08a;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  animation: batonWarnPulse 0.35s ease-in-out infinite alternate;
+}
+
+@keyframes batonWarnPulse {
+  from { transform: translateX(-50%) scale(1); }
+  to { transform: translateX(-50%) scale(1.06); }
 }
 
 /* Desktop Floating Studio Card Framing */
