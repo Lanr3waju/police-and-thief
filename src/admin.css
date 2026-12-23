@@ -228,6 +228,31 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.live-pill-btn {
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.live-pill-btn:hover {
+  transform: translateY(-1px);
+  background: rgba(16, 185, 129, 0.2);
+}
+
+.live-pill-amber {
+  background: rgba(245, 158, 11, 0.13);
+  border-color: rgba(245, 158, 11, 0.36);
+  color: #fcd34d;
+}
+
+.live-pill-amber:hover {
+  background: rgba(245, 158, 11, 0.22);
+}
+
+.pulse-dot.amber {
+  background: var(--amber);
+  box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7);
+}
+
 .pulse-dot {
   width: 8px;
   height: 8px;
@@ -331,13 +356,13 @@ body {
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
 }
 
-@media (max-width: 1200px) {
+@media (max-width: 1020px) {
   .kpi-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -366,6 +391,16 @@ body {
 .kpi-live {
   border-color: rgba(16, 185, 129, 0.35);
   background: linear-gradient(180deg, rgba(16, 185, 129, 0.12), rgba(15, 22, 37, 0.9));
+}
+
+.kpi-queue {
+  border-color: rgba(245, 158, 11, 0.36);
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.12), rgba(15, 22, 37, 0.9));
+}
+
+.kpi-duel {
+  border-color: rgba(56, 189, 248, 0.32);
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.1), rgba(15, 22, 37, 0.9));
 }
 
 .kpi-label {
@@ -642,8 +677,40 @@ body {
   box-shadow: 0 0 8px rgba(16, 185, 129, 0.85);
 }
 
+.status-dot.queue {
+  background: var(--amber);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.85);
+}
+
 .status-dot.offline {
   background: #475569;
+}
+
+.queue-summary-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.badge-police {
+  background: rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+}
+
+.badge-thief {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+}
+
+.badge-queue {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+}
+
+.badge-pvp {
+  background: rgba(167, 139, 250, 0.22);
+  color: #ddd6fe;
 }
 
 .badge {

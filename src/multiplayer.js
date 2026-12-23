@@ -7,7 +7,7 @@ const SUPABASE_URL =
 const SUPABASE_KEY =
   import.meta.env.VITE_SUPABASE_KEY || 'sb_publishable_Al-Bh3ZMfSWr48aBZukerg_hLmJXey2';
 
-export const QUEUE_TIMEOUT_SECONDS = 12;
+export const QUEUE_TIMEOUT_SECONDS = 60;
 export const CALLOUT_COOLDOWN_MS = 1500;
 export const CHAT_COOLDOWN_MS = 2000;
 export const CHAT_MAX_LEN = 60;
@@ -263,7 +263,7 @@ export class MultiplayerClient {
   }
 
   /**
-   * Enter role-locked 1v1 Matchmaking Queue (12s countdown -> seamless Bot/Ghost fallback).
+   * Enter role-locked 1v1 Matchmaking Queue (60s countdown -> seamless Bot/Ghost fallback).
    */
   async startQueue({ role, city, charId, timeoutSec = QUEUE_TIMEOUT_SECONDS }) {
     const profile = this.getProfile();

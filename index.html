@@ -152,11 +152,13 @@
             </div>
           </div>
 
-          <h1 class="game-title lobby-title">
-            <span class="title-police">POLICE</span>
-            <span class="title-amp">&amp;</span>
-            <span class="title-thief">THIEF</span>
-          </h1>
+          <div class="lobby-title-plaque">
+            <h1 class="game-title lobby-title">
+              <span class="title-police">POLICE</span>
+              <span class="title-amp">&amp;</span>
+              <span class="title-thief">THIEF</span>
+            </h1>
+          </div>
         </header>
 
         <!-- Open HD Studio Character Spotlight Spacer + Compact Floating Stat Pill -->
@@ -214,15 +216,21 @@
             </button>
           </div>
 
-          <!-- 3. Live Online & Live 1v1 Queue Pulse Bar -->
-          <div id="lobby-live-bar" class="lobby-live-bar" aria-live="polite">
-            <span class="live-pulse-group">
-              <span class="live-dot-pulse" aria-hidden="true"></span>
-              <strong id="lobby-online-text">1 Online</strong>
-            </span>
-            <span class="live-sep" aria-hidden="true">|</span>
-            <span id="lobby-queue-text" class="live-queue-text">0 in 1v1 Queue · Ready</span>
-          </div>
+          <!-- 3. Live Online, Queue Count & Inviting 1v1 Multiplayer Pitch -->
+          <button type="button" id="lobby-live-bar" class="lobby-live-bar" aria-live="polite" title="Join the 1v1 Multiplayer Queue">
+            <div class="live-top-row">
+              <span class="live-pulse-group">
+                <span class="live-dot-pulse" aria-hidden="true"></span>
+                <strong id="lobby-online-text">1 Online</strong>
+              </span>
+              <span class="live-sep" aria-hidden="true">|</span>
+              <span id="lobby-queue-text" class="live-queue-text">0 in 1v1 Queue</span>
+            </div>
+            <div class="live-pitch-row">
+              <span class="live-new-pill">1v1 LIVE</span>
+              <span id="lobby-1v1-pitch" class="live-pitch-text">Join the queue to play 1v1 with another online player</span>
+            </div>
+          </button>
 
           <!-- 4. Bold Solid Primary Actions -->
           <div class="play-cta-row lobby-cta-row">
@@ -233,7 +241,7 @@
               <span id="btn-play-text" class="cta-text">PLAY SOLO</span>
             </button>
             <button type="button" id="btn-find-1v1" class="cta-btn duel-btn lobby-play-1v1">
-              <span class="cta-text">1v1 MATCH</span>
+              <span class="cta-text">⚔️ PLAY 1v1</span>
               <span id="btn-1v1-queue-badge" class="cta-live-badge hidden">0</span>
             </button>
           </div>
@@ -477,10 +485,10 @@
           <div id="queue-player-badge" class="queue-player-badge"></div>
           <div class="queue-radar">
             <span class="queue-ring"></span>
-            <span id="queue-countdown" class="queue-timer">12s</span>
+            <span id="queue-countdown" class="queue-timer">60s</span>
           </div>
           <h2 id="queue-title">SEARCHING FOR POLICE...</h2>
-          <p id="queue-sub" class="modal-sub">Matching opposite role on a shared Lagos track.</p>
+          <p id="queue-sub" class="modal-sub">Waiting up to 60s for a live opponent • Cancel anytime.</p>
           <div id="queue-live-meta" class="queue-live-meta">1 Online · 0 Police · 0 Thief in queue</div>
           <div id="queue-error" class="form-error hidden"></div>
           <div class="modal-actions">

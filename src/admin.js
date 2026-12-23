@@ -19,6 +19,8 @@ let refreshTimer = null;
 let dashboardData = null;
 let activeTab = 'players';
 let activeFilter = 'all';
+let activeSessionFilter = 'all';
+let activeMatchFilter = 'all';
 let searchQuery = '';
 let sortKey = 'last_seen_at';
 
@@ -117,9 +119,36 @@ function renderSummary(summary) {
   const returningAll = Number(summary.returning_players_all || 0);
   const returnRate = totalReg > 0 ? Math.round((returningAll / totalReg) * 100) : 0;
 
-  el('topbar-online-count').textContent = `${summary.online_now || 0} online now`;
-  el('kpi-online').textContent = String(summary.online_now || 0);
-  el('kpi-online-meta').textContent = `${summary.active_players_period || 0} active in range`;
+  const onlineNow = Number(summary.online_now || 0);
+  const onlineSessions = Number(summary.online_sessions_now || 0);
+  const qTotal = Number(summary.queue_now_total || 0);
+  const qPolice = Number(summary.queue_now_police || 0);
+  const qThief = Number(summary.queue_now_thief || 0);
+  const activeMatches = Number(summary.active_1v1_matches || 0);
+  const total1v1 = Number(summary.total_1v1_matches_period || 0);
+  const human1v1 = Number(summary.human_1v1_matches_period || 0);
+  const bot1v1 = Number(summary.bot_1v1_matches_period || 0);
+
+  el('topbar-online-count').textContent = `${onlineNow} online now`;
+  if (el('topbar-queue-count')) {
+    el('topbar-queue-count').textContent =
+      activeMatches > 0
+        ? `${qTotal} in queue · ${activeMatches} live 1v1`
+        : `${qTotal} in 1v1 queue`;
+  }
+
+  el('kpi-online').textContent = String(onlineNow);
+  el('kpi-online-meta').textContent = `${onlineSessions} live sessions • ${summary.active_players_period || 0} active in range`;
+
+  if (el('kpi-queue-now')) {
+    el('kpi-queue-now').textContent = String(qTotal);
+    el('kpi-queue-meta').textContent = `${qPolice} Police • ${qThief} Thief waiting now`;
+  }
+
+  if (el('kpi-1v1-matches')) {
+    el('kpi-1v1-matches').textContent = total1v1.toLocaleString();
+    el('kpi-1v1-meta').textContent = `${activeMatches} live now • ${human1v1} PvP • ${bot1v1} bot`;
+  }
 
   el('kpi-total-players').textContent = totalReg.toLocaleString();
   el('kpi-total-players-meta').textContent = `${summary.secured_accounts || 0} secured 🔒 • ${summary.total_unique_visitors || totalReg} visitors`;
@@ -468,23 +497,169 @@ function renderBreakdowns(data) {
 
 // ==================== RENDER SESSIONS & RECENT RUNS ====================
 
+function renderMultiplayerTab(liveQueue, recentMatches, summary) {
+  const queueList = Array.isArray(liveQueue) ? liveQueue : [];
+  const allMatches = Array.isArray(recentMatches) ? recentMatches : [];
+  const qPolice = Number(summary?.queue_now_police || 0);
+  const qThief = Number(summary?.queue_now_thief || 0);
+  const activeMatches = Number(summary?.active_1v1_matches || 0);
+
+  if (el('tab-count-multiplayer')) {
+    el('tab-count-multiplayer').textContent =
+      queueList.length > 0 ? `${queueList.length} Q · ${allMatches.length}` : String(allMatches.length);
+  }
+
+  if (el('queue-role-summary')) {
+    el('queue-role-summary').innerHTML = `
+      <span class="badge badge-police">👮 ${qPolice} Police</span>
+      <span class="badge badge-thief">🏃 ${qThief} Thief</span>
+      <span class="badge badge-online">🎮 ${activeMatches} Live Matches</span>
+    `;
+  }
+
+  const qBody = el('live-queue-tbody');
+  if (qBody) {
+    if (queueList.length === 0) {
+      qBody.innerHTML =
+        '<tr><td colspan="6" class="empty-cell">No players currently waiting in the 1v1 queue.</td></tr>';
+    } else {
+      qBody.innerHTML = queueList
+        .map(
+          (q) => `
+          <tr class="${q.player_id ? 'clickable' : ''}" ${q.player_id ? `data-player-id="${escapeHtml(q.player_id)}"` : ''}>
+            <td>
+              <div class="player-cell">
+                <span class="status-dot queue"></span>
+                <span>${renderFlagHtml(q.country_code || 'NG')}@${escapeHtml(q.username)}</span>
+              </div>
+            </td>
+            <td>${q.role === 'police' ? '<span class="badge badge-police">👮 POLICE</span>' : '<span class="badge badge-thief">🏃 THIEF</span>'}</td>
+            <td>${escapeHtml(formatCityLabel(q.city))}</td>
+            <td><strong class="naira-val">${formatDuration(q.wait_seconds)}</strong></td>
+            <td>${formatExactTime(q.created_at)}</td>
+            <td>${formatRelativeTime(q.heartbeat_at)}</td>
+          </tr>
+        `
+        )
+        .join('');
+      qBody.querySelectorAll('tr[data-player-id]').forEach((row) => {
+        row.addEventListener('click', () => openPlayerDrawer(row.getAttribute('data-player-id')));
+      });
+    }
+  }
+
+  const filteredMatches = allMatches.filter((m) => {
+    const isLive = ['starting', 'playing', 'resolving'].includes(m.status);
+    if (activeMatchFilter === 'live') return isLive;
+    if (activeMatchFilter === 'human') return !m.is_bot_match;
+    if (activeMatchFilter === 'bot') return Boolean(m.is_bot_match);
+    return true;
+  });
+
+  const mBody = el('matches-tbody');
+  if (!mBody) return;
+  if (filteredMatches.length === 0) {
+    mBody.innerHTML =
+      '<tr><td colspan="8" class="empty-cell">No 1v1 matches match the selected filter yet.</td></tr>';
+    return;
+  }
+
+  mBody.innerHTML = filteredMatches
+    .map((m) => {
+      const isLive = ['starting', 'playing', 'resolving'].includes(m.status);
+      const typeBadge = isLive
+        ? '<span class="badge badge-online">⚡ LIVE</span>'
+        : m.is_bot_match
+        ? '<span class="badge badge-guest">🤖 BOT FALLBACK</span>'
+        : '<span class="badge badge-pvp">👥 HUMAN PvP</span>';
+
+      const policeLabel = `${renderFlagHtml(m.police_country || 'NG')}@${escapeHtml(m.police_username || '—')}${m.police_is_bot ? ' <span class="badge badge-guest">BOT</span>' : ''}`;
+      const thiefLabel = `${renderFlagHtml(m.thief_country || 'NG')}@${escapeHtml(m.thief_username || '—')}${m.thief_is_bot ? ' <span class="badge badge-guest">BOT</span>' : ''}`;
+      const pDist = m.police_crash_distance != null ? `<span class="sub-line">${Number(m.police_crash_distance).toLocaleString()}m</span>` : '';
+      const tDist = m.thief_crash_distance != null ? `<span class="sub-line">${Number(m.thief_crash_distance).toLocaleString()}m</span>` : '';
+
+      const winnerHtml =
+        m.winner_role === 'police'
+          ? '<span class="badge badge-police">👮 POLICE WON</span>'
+          : m.winner_role === 'thief'
+          ? '<span class="badge badge-thief">🏃 THIEF WON</span>'
+          : m.winner_role === 'draw'
+          ? '<span class="badge badge-queue">🤝 DRAW</span>'
+          : isLive
+          ? '<span class="badge badge-online">IN PROGRESS</span>'
+          : '—';
+
+      const clickPid = !m.police_is_bot && m.police_player_id ? m.police_player_id : !m.thief_is_bot && m.thief_player_id ? m.thief_player_id : '';
+      return `
+        <tr class="${clickPid ? 'clickable' : ''}" ${clickPid ? `data-player-id="${escapeHtml(clickPid)}"` : ''}>
+          <td>
+            <strong>${formatRelativeTime(m.created_at)}</strong>
+            <span class="sub-line">${formatExactTime(m.created_at)}</span>
+          </td>
+          <td>${typeBadge}</td>
+          <td>${policeLabel}${pDist}</td>
+          <td>${thiefLabel}${tDist}</td>
+          <td>${escapeHtml(formatCityLabel(m.city))}</td>
+          <td>${winnerHtml}</td>
+          <td><span class="playtime-val">${formatDuration(m.duration_seconds)}</span></td>
+          <td>${escapeHtml(m.end_reason || m.status || '—')}</td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  mBody.querySelectorAll('tr[data-player-id]').forEach((row) => {
+    row.addEventListener('click', () => openPlayerDrawer(row.getAttribute('data-player-id')));
+  });
+}
+
 function renderSessionsTable(sessions) {
-  const list = Array.isArray(sessions) ? sessions : [];
-  el('tab-count-sessions').textContent = String(list.length);
+  const all = Array.isArray(sessions) ? sessions : [];
+  const onlineCount = all.filter((s) => s.is_online).length;
+  el('tab-count-sessions').textContent =
+    onlineCount > 0 ? `${onlineCount} live / ${all.length}` : String(all.length);
+  if (el('sessions-online-count')) {
+    el('sessions-online-count').textContent = String(onlineCount);
+  }
+
+  const list = all.filter((s) => {
+    if (activeSessionFilter === 'online') return Boolean(s.is_online);
+    if (activeSessionFilter === 'multiplayer') {
+      return s.activity_status === 'in_queue' || s.activity_status === 'in_1v1';
+    }
+    if (activeSessionFilter === 'registered') return Boolean(s.is_registered);
+    if (activeSessionFilter === 'guest') return !s.is_registered;
+    return true;
+  });
+
   const tbody = el('sessions-tbody');
 
   if (list.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="11" class="empty-cell">No visitor sessions tracked yet — open the game to stream live sessions here.</td></tr>';
+    tbody.innerHTML =
+      '<tr><td colspan="11" class="empty-cell">No visitor sessions match this filter right now.</td></tr>';
     return;
   }
 
   tbody.innerHTML = list
-    .map(
-      (s) => `
+    .map((s) => {
+      let activityBadge = 'Ended';
+      let dotClass = 'offline';
+      if (s.activity_status === 'in_queue') {
+        dotClass = 'queue';
+        const roleTxt = s.queue_role ? ` (${s.queue_role.toUpperCase()})` : '';
+        activityBadge = `<span class="badge badge-queue">⚔️ IN 1v1 QUEUE${roleTxt}</span>`;
+      } else if (s.activity_status === 'in_1v1') {
+        dotClass = 'online';
+        activityBadge = '<span class="badge badge-pvp">🎮 PLAYING 1v1</span>';
+      } else if (s.is_online) {
+        dotClass = 'online';
+        activityBadge = '<span class="badge badge-online">🟢 ONLINE</span>';
+      }
+      return `
       <tr class="${s.player_id ? 'clickable' : ''}" ${s.player_id ? `data-player-id="${escapeHtml(s.player_id)}"` : ''}>
         <td>
           <div class="player-cell">
-            <span class="status-dot ${s.is_online ? 'online' : 'offline'}"></span>
+            <span class="status-dot ${dotClass}"></span>
             <span>${s.country_code ? renderFlagHtml(s.country_code) : ''}${s.is_registered ? '@' : ''}${escapeHtml(s.username)}</span>
           </div>
         </td>
@@ -492,7 +667,7 @@ function renderSessionsTable(sessions) {
           ${s.is_returning ? '<span class="badge badge-returning">RETURNING</span>' : '<span class="badge badge-new">NEW</span>'}
           ${!s.is_registered ? ' <span class="badge badge-guest">GUEST</span>' : ''}
         </td>
-        <td>${s.is_online ? '<span class="badge badge-online">LIVE</span>' : 'Ended'}</td>
+        <td>${activityBadge}</td>
         <td><span class="playtime-val">${formatDuration(s.duration_seconds)}</span></td>
         <td><strong>${s.runs_in_session || 0}</strong></td>
         <td>${escapeHtml(formatCityLabel(s.city_last))}</td>
@@ -505,8 +680,8 @@ function renderSessionsTable(sessions) {
         <td>${formatExactTime(s.started_at)}</td>
         <td>${formatRelativeTime(s.last_ping_at)}</td>
       </tr>
-    `
-    )
+    `;
+    })
     .join('');
 
   tbody.querySelectorAll('tr[data-player-id]').forEach((row) => {
@@ -520,19 +695,33 @@ function renderRunsTable(runs) {
   const tbody = el('runs-tbody');
 
   if (list.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="9" class="empty-cell">No runs logged yet — newly completed runs appear here in real time.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" class="empty-cell">No runs logged yet — newly completed runs appear here in real time.</td></tr>';
     return;
   }
 
   tbody.innerHTML = list
-    .map(
-      (r) => `
+    .map((r) => {
+      const mode = r.match_mode || 'solo';
+      const role = r.role_selected || 'thief';
+      const modeBadge =
+        mode === '1v1_human'
+          ? '<span class="badge badge-pvp">⚔️ 1v1 PvP</span>'
+          : mode === '1v1_bot'
+          ? '<span class="badge badge-queue">⚔️ 1v1 Bot</span>'
+          : '<span class="badge badge-guest">SOLO</span>';
+      const roleBadge =
+        role === 'police'
+          ? '<span class="badge badge-police">👮 Police</span>'
+          : '<span class="badge badge-thief">🏃 Thief</span>';
+      const resTag = r.match_result ? `<span class="sub-line">${escapeHtml(String(r.match_result).toUpperCase())}</span>` : '';
+      return `
       <tr class="${r.player_id ? 'clickable' : ''}" ${r.player_id ? `data-player-id="${escapeHtml(r.player_id)}"` : ''}>
         <td>
           <strong>${formatRelativeTime(r.created_at)}</strong>
           <span class="sub-line">${formatExactTime(r.created_at)}</span>
         </td>
         <td><strong>${renderFlagHtml(r.country_code || 'NG')}@${escapeHtml(r.username)}</strong></td>
+        <td>${modeBadge} ${roleBadge}${resTag}</td>
         <td>${escapeHtml(formatCityLabel(r.city))}</td>
         <td><strong>${Number(r.distance || 0).toLocaleString()}m</strong></td>
         <td><span class="naira-val">₦${Number(r.naira || 0).toLocaleString()}</span></td>
@@ -541,8 +730,8 @@ function renderRunsTable(runs) {
         <td>${r.perks_used || 0}</td>
         <td>${escapeHtml(r.bust_reason || '—')}</td>
       </tr>
-    `
-    )
+    `;
+    })
     .join('');
 
   tbody.querySelectorAll('tr[data-player-id]').forEach((row) => {
@@ -772,6 +961,7 @@ async function loadDashboard(silent = false) {
     dashboardData = res;
     renderSummary(res.summary);
     renderPlayersTable();
+    renderMultiplayerTab(res.live_queue, res.recent_matches, res.summary);
     renderBreakdowns(res);
     renderSessionsTable(res.sessions);
     renderRunsTable(res.recent_runs);
@@ -848,14 +1038,47 @@ el('range-group').querySelectorAll('.range-btn').forEach((btn) => {
   });
 });
 
+function switchAdminTab(tabName) {
+  activeTab = tabName;
+  el('section-tabs').querySelectorAll('.tab-btn').forEach((b) => {
+    b.classList.toggle('active', b.getAttribute('data-tab') === activeTab);
+  });
+  ['players', 'multiplayer', 'overview', 'sessions', 'runs'].forEach((t) => {
+    const panel = el(`tab-${t}`);
+    if (panel) panel.classList.toggle('hidden', t !== activeTab);
+  });
+}
+
 el('section-tabs').querySelectorAll('.tab-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    activeTab = btn.getAttribute('data-tab');
-    el('section-tabs').querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
-    ['players', 'overview', 'sessions', 'runs'].forEach((t) => {
-      const panel = el(`tab-${t}`);
-      if (panel) panel.classList.toggle('hidden', t !== activeTab);
-    });
+  btn.addEventListener('click', () => switchAdminTab(btn.getAttribute('data-tab')));
+});
+
+el('live-online-pill')?.addEventListener('click', () => {
+  activeSessionFilter = 'online';
+  el('session-filters')?.querySelectorAll('.pill').forEach((p) => {
+    p.classList.toggle('active', p.getAttribute('data-session-filter') === 'online');
+  });
+  switchAdminTab('sessions');
+  renderSessionsTable(dashboardData?.sessions);
+});
+
+el('live-queue-pill')?.addEventListener('click', () => {
+  switchAdminTab('multiplayer');
+});
+
+el('session-filters')?.querySelectorAll('.pill').forEach((pill) => {
+  pill.addEventListener('click', () => {
+    activeSessionFilter = pill.getAttribute('data-session-filter');
+    el('session-filters').querySelectorAll('.pill').forEach((p) => p.classList.toggle('active', p === pill));
+    renderSessionsTable(dashboardData?.sessions);
+  });
+});
+
+el('match-filters')?.querySelectorAll('.pill').forEach((pill) => {
+  pill.addEventListener('click', () => {
+    activeMatchFilter = pill.getAttribute('data-match-filter');
+    el('match-filters').querySelectorAll('.pill').forEach((p) => p.classList.toggle('active', p === pill));
+    renderMultiplayerTab(dashboardData?.live_queue, dashboardData?.recent_matches, dashboardData?.summary);
   });
 });
 

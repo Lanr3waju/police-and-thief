@@ -55,10 +55,14 @@
             </div>
             <div class="brand-sub" id="last-updated-label">Syncing live telemetry...</div>
           </div>
-          <div class="live-pill" id="live-online-pill">
+          <button type="button" class="live-pill live-pill-btn" id="live-online-pill" title="View currently online sessions">
             <span class="pulse-dot"></span>
             <span id="topbar-online-count">0 online now</span>
-          </div>
+          </button>
+          <button type="button" class="live-pill live-pill-amber live-pill-btn" id="live-queue-pill" title="View live 1v1 queue and active matches">
+            <span class="pulse-dot amber"></span>
+            <span id="topbar-queue-count">0 in 1v1 queue</span>
+          </button>
         </div>
 
         <div class="topbar-right">
@@ -88,7 +92,19 @@
           <div class="kpi-card kpi-live">
             <div class="kpi-label">Online Right Now</div>
             <div class="kpi-value" id="kpi-online">0</div>
-            <div class="kpi-meta" id="kpi-online-meta">Active in last 2 min</div>
+            <div class="kpi-meta" id="kpi-online-meta">0 live sessions • 0 active</div>
+          </div>
+
+          <div class="kpi-card kpi-queue">
+            <div class="kpi-label">In 1v1 Queue Now</div>
+            <div class="kpi-value accent-amber" id="kpi-queue-now">0</div>
+            <div class="kpi-meta" id="kpi-queue-meta">0 Police • 0 Thief waiting</div>
+          </div>
+
+          <div class="kpi-card kpi-duel">
+            <div class="kpi-label">1v1 Matches</div>
+            <div class="kpi-value accent-sky" id="kpi-1v1-matches">0</div>
+            <div class="kpi-meta" id="kpi-1v1-meta">0 active • 0 PvP • 0 bot</div>
           </div>
 
           <div class="kpi-card">
@@ -127,11 +143,14 @@
           <button type="button" class="tab-btn active" data-tab="players">
             Players Directory <span class="tab-count" id="tab-count-players">0</span>
           </button>
-          <button type="button" class="tab-btn" data-tab="overview">
-            Charts &amp; Breakdown
+          <button type="button" class="tab-btn" data-tab="multiplayer">
+            ⚔️ 1v1 Queue &amp; Matches <span class="tab-count" id="tab-count-multiplayer">0</span>
           </button>
           <button type="button" class="tab-btn" data-tab="sessions">
-            Live &amp; Visitor Sessions <span class="tab-count" id="tab-count-sessions">0</span>
+            Live &amp; Online Sessions <span class="tab-count" id="tab-count-sessions">0</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="overview">
+            Charts &amp; Breakdown
           </button>
           <button type="button" class="tab-btn" data-tab="runs">
             Recent Runs <span class="tab-count" id="tab-count-runs">0</span>
@@ -284,13 +303,96 @@
           </div>
         </section>
 
-        <!-- TAB 3: LIVE & VISITOR SESSIONS -->
-        <section id="tab-sessions" class="tab-panel hidden">
+        <!-- TAB 2B: 1v1 MULTIPLAYER QUEUE & MATCHES -->
+        <section id="tab-multiplayer" class="tab-panel hidden">
           <div class="panel-card">
             <div class="card-head">
               <div>
-                <h2 class="card-title">Recent &amp; Active Visitor Sessions</h2>
-                <p class="card-sub">Includes both registered players and anonymous guests visiting the game</p>
+                <h2 class="card-title">Live 1v1 Matchmaking Queue</h2>
+                <p class="card-sub">Players actively waiting for an opposite-role match right now (auto-refreshes every 15s)</p>
+              </div>
+              <div class="queue-summary-pills" id="queue-role-summary">
+                <span class="badge badge-police">👮 0 Police</span>
+                <span class="badge badge-thief">🏃 0 Thief</span>
+                <span class="badge badge-online">🎮 0 Active Matches</span>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Player</th>
+                    <th>Role</th>
+                    <th>City</th>
+                    <th>Wait Time</th>
+                    <th>Joined Queue</th>
+                    <th>Last Heartbeat</th>
+                  </tr>
+                </thead>
+                <tbody id="live-queue-tbody">
+                  <tr><td colspan="6" class="empty-cell">No players currently waiting in the 1v1 queue.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="toolbar">
+              <div class="toolbar-left">
+                <div>
+                  <h2 class="card-title">1v1 Match Feed (Active &amp; Completed)</h2>
+                  <p class="card-sub">Live head-to-head rooms, Human vs Human duels, and Bot fallback matches</p>
+                </div>
+              </div>
+              <div class="toolbar-right">
+                <div class="filter-pills" id="match-filters">
+                  <button type="button" class="pill active" data-match-filter="all">All</button>
+                  <button type="button" class="pill" data-match-filter="live">⚡ Live</button>
+                  <button type="button" class="pill" data-match-filter="human">👥 Human PvP</button>
+                  <button type="button" class="pill" data-match-filter="bot">🤖 Bot Fallback</button>
+                </div>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Match Type</th>
+                    <th>Police</th>
+                    <th>Thief</th>
+                    <th>City</th>
+                    <th>Winner</th>
+                    <th>Duration</th>
+                    <th>Status / End Reason</th>
+                  </tr>
+                </thead>
+                <tbody id="matches-tbody">
+                  <tr><td colspan="8" class="empty-cell">No 1v1 matches recorded yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: LIVE & VISITOR SESSIONS -->
+        <section id="tab-sessions" class="tab-panel hidden">
+          <div class="panel-card">
+            <div class="toolbar">
+              <div class="toolbar-left">
+                <div>
+                  <h2 class="card-title">Live &amp; Recent Online Sessions</h2>
+                  <p class="card-sub">Shows currently online players, active 1v1 queue / match state, and guest visitors</p>
+                </div>
+              </div>
+              <div class="toolbar-right">
+                <div class="filter-pills" id="session-filters">
+                  <button type="button" class="pill active" data-session-filter="all">All</button>
+                  <button type="button" class="pill" data-session-filter="online">🟢 Online Now (<span id="sessions-online-count">0</span>)</button>
+                  <button type="button" class="pill" data-session-filter="multiplayer">⚔️ In Queue / 1v1</button>
+                  <button type="button" class="pill" data-session-filter="registered">Registered</button>
+                  <button type="button" class="pill" data-session-filter="guest">Guests</button>
+                </div>
               </div>
             </div>
             <div class="table-wrap">
@@ -299,7 +401,7 @@
                   <tr>
                     <th>Visitor / Player</th>
                     <th>Type</th>
-                    <th>Live</th>
+                    <th>Activity / Live</th>
                     <th>Duration</th>
                     <th>Runs</th>
                     <th>Last City</th>
@@ -324,7 +426,7 @@
             <div class="card-head">
               <div>
                 <h2 class="card-title">Granular Run Log</h2>
-                <p class="card-sub">Latest completed runs with exact city, distance, Naira, duration &amp; bust cause</p>
+                <p class="card-sub">Latest completed runs with mode, role, city, distance, Naira, duration &amp; bust cause</p>
               </div>
             </div>
             <div class="table-wrap">
@@ -333,6 +435,7 @@
                   <tr>
                     <th>Time</th>
                     <th>Player</th>
+                    <th>Mode / Role</th>
                     <th>City</th>
                     <th>Distance</th>
                     <th>Naira</th>
@@ -343,7 +446,7 @@
                   </tr>
                 </thead>
                 <tbody id="runs-tbody">
-                  <tr><td colspan="9" class="empty-cell">No granular runs recorded yet.</td></tr>
+                  <tr><td colspan="10" class="empty-cell">No granular runs recorded yet.</td></tr>
                 </tbody>
               </table>
             </div>

@@ -860,7 +860,7 @@ const mp = new MultiplayerClient(() => lb.profile, {
     if (el('queue-countdown')) el('queue-countdown').textContent = `${secLeft}s`;
     const cityCfg = getCityConfig(selectedCityId);
     if (el('queue-sub')) {
-      el('queue-sub').textContent = `Role-locked 1v1 in ${cityCfg.name} • Shared deterministic track.`;
+      el('queue-sub').textContent = `Waiting up to 60s for a live ${oppLabel.toLowerCase()} in ${cityCfg.name} • Cancel anytime.`;
     }
   },
 
@@ -919,16 +919,20 @@ function renderLobbyLiveStatus(status) {
 
   const queueEl = el('lobby-queue-text');
   const liveBar = el('lobby-live-bar');
+  const pitchEl = el('lobby-1v1-pitch');
   if (queueEl) {
     if (oppWaiting > 0) {
       queueEl.textContent = `${oppWaiting} ${oppRoleLabel} waiting — Instant Match`;
       liveBar?.classList.add('match-ready');
+      if (pitchEl) pitchEl.textContent = `Tap now to race live against an online ${oppRoleLabel}!`;
     } else if (qTotal > 0) {
       queueEl.textContent = `${qTotal} in 1v1 Queue (${qPolice}P · ${qThief}T)`;
       liveBar?.classList.remove('match-ready');
+      if (pitchEl) pitchEl.textContent = 'Join the queue to play 1v1 with another online player';
     } else {
-      queueEl.textContent = '0 in 1v1 Queue · Ready';
+      queueEl.textContent = '0 in 1v1 Queue';
       liveBar?.classList.remove('match-ready');
+      if (pitchEl) pitchEl.textContent = 'Join the queue to play 1v1 with another online player';
     }
   }
 
@@ -1643,6 +1647,7 @@ el('btn-change-city-pause').addEventListener('click', () => {
   openCitiesModal();
 });
 el('btn-open-cities-modal')?.addEventListener('click', openCitiesModal);
+el('lobby-live-bar')?.addEventListener('click', start1v1QueueFlow);
 el('city-header-chip')?.addEventListener('click', openCitiesModal);
 el('btn-close-cities')?.addEventListener('click', () => el('cities-modal').classList.add('hidden'));
 el('btn-try-next-city')?.addEventListener('click', () => {

@@ -331,94 +331,29 @@ export class LagosRunnerGame {
   _buildLobbyStudioStage() {
     this.lobbyStage = new THREE.Group();
 
-    // Deep solid emerald-obsidian studio cyclorama dome (blocks noisy street signage cleanly on Start Screen!)
-    const studioUniforms = {
-      uTopColor: { value: new THREE.Color(0x07120d) },
-      uCenterColor: { value: new THREE.Color(0x123324) },
-      uBottomColor: { value: new THREE.Color(0x060d0a) },
-    };
-    this.lobbyStudioUniforms = studioUniforms;
-    const cyclorama = new THREE.Mesh(
-      new THREE.SphereGeometry(14, 32, 24),
-      new THREE.ShaderMaterial({
-        side: THREE.BackSide,
-        depthWrite: false,
-        fog: false,
-        uniforms: studioUniforms,
-        vertexShader: `
-          varying vec3 vDir;
-          void main() {
-            vDir = normalize(position);
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          }
-        `,
-        fragmentShader: `
-          uniform vec3 uTopColor;
-          uniform vec3 uCenterColor;
-          uniform vec3 uBottomColor;
-          varying vec3 vDir;
-          void main() {
-            float y = vDir.y;
-            vec3 col = mix(uBottomColor, uCenterColor, smoothstep(-0.35, 0.14, y));
-            col = mix(col, uTopColor, smoothstep(0.16, 0.72, y));
-            float backSpot = pow(max(0.0, dot(normalize(vDir), normalize(vec3(0.0, 0.08, -1.0)))), 3.2);
-            col += uCenterColor * backSpot * 0.42;
-            gl_FragColor = vec4(col, 1.0);
-          }
-        `,
-      })
-    );
-    cyclorama.position.set(0, 1.2, 0);
-    this.lobbyStage.add(cyclorama);
-
-    // Matte dark studio floor disc covering the street smoothly under the pedestal
-    const studioFloor = new THREE.Mesh(
-      new THREE.CircleGeometry(13.5, 48),
-      new THREE.MeshStandardMaterial({
-        color: 0x07110c,
-        roughness: 0.72,
-        metalness: 0.15,
-        fog: false,
-      })
-    );
-    studioFloor.rotation.x = -Math.PI / 2;
-    studioFloor.position.y = 0.008;
-    studioFloor.receiveShadow = true;
-    this.lobbyStage.add(studioFloor);
-
-    // Elevated HD character turntable pedestal
-    const pedestal = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.48, 1.66, 0.14, 48),
-      new THREE.MeshStandardMaterial({
-        color: 0x0e2018,
-        roughness: 0.28,
-        metalness: 0.62,
-        fog: false,
-      })
-    );
-    pedestal.position.y = -0.05;
-    pedestal.receiveShadow = true;
-    this.lobbyStage.add(pedestal);
-
-    // Crisp illuminated rim ring on pedestal (emerald for Thief, royal blue for Police!)
+    // Subtle crisp role-colored glow ring on the sunlit street right under the character's sneakers
     this.lobbyRingMat = new THREE.MeshBasicMaterial({
       color: 0x19e07e,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.78,
       fog: false,
     });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(1.44, 1.54, 64), this.lobbyRingMat);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.12, 1.24, 64), this.lobbyRingMat);
     ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.024;
+    ring.position.y = 0.025;
     this.lobbyStage.add(ring);
 
-    // Dedicated crisp HD studio key + rim lights (only active when lobbyStage is visible!)
-    this.lobbyKeyLight = new THREE.PointLight(0xfff4e0, 2.8, 14);
-    this.lobbyKeyLight.position.set(1.6, 3.1, 3.2);
+    // Bright warm daylight front-face fill lights so the character's face & drip pop clearly against the sunny street!
+    this.lobbyKeyLight = new THREE.PointLight(0xfff6e8, 4.2, 14);
+    this.lobbyKeyLight.position.set(0.75, 2.18, 3.15);
     this.lobbyStage.add(this.lobbyKeyLight);
 
-    this.lobbyRimLight = new THREE.PointLight(0x19e07e, 3.4, 12);
-    this.lobbyRimLight.position.set(-1.7, 2.4, -2.0);
+    this.lobbyFaceFill = new THREE.PointLight(0xfff3de, 2.4, 12);
+    this.lobbyFaceFill.position.set(-1.1, 1.78, 2.85);
+    this.lobbyStage.add(this.lobbyFaceFill);
+
+    this.lobbyRimLight = new THREE.PointLight(0x19e07e, 2.2, 11);
+    this.lobbyRimLight.position.set(-1.5, 2.35, -1.85);
     this.lobbyStage.add(this.lobbyRimLight);
 
     this.scene.add(this.lobbyStage);
@@ -429,34 +364,34 @@ export class LagosRunnerGame {
     if (!this.lobbyStage) return;
     const isLobby = Boolean(active);
     this.lobbyStage.visible = isLobby;
-    if (this.skyDome) this.skyDome.visible = !isLobby;
-    if (this.roadMesh) this.roadMesh.visible = !isLobby;
-    if (this.landmarkMesh) this.landmarkMesh.visible = !isLobby;
-    if (this.cityAtmoPoints) this.cityAtmoPoints.visible = !isLobby;
-    if (this.curbMeshes) this.curbMeshes.forEach((m) => (m.visible = !isLobby));
-    if (this.sidewalkMeshes) this.sidewalkMeshes.forEach((m) => (m.visible = !isLobby));
-    if (this.scenery) this.scenery.forEach((m) => (m.visible = !isLobby));
-    if (this.gantries) this.gantries.forEach((m) => (m.visible = !isLobby));
-    if (this.roadPuddles) this.roadPuddles.forEach((p) => { if (p.mesh) p.mesh.visible = !isLobby; });
+
+    // Keep the vibrant sunlit city street, sky, buildings, stalls & landmarks visible behind the character!
+    if (this.skyDome) this.skyDome.visible = true;
+    if (this.roadMesh) this.roadMesh.visible = true;
+    if (this.landmarkMesh) this.landmarkMesh.visible = true;
+    if (this.cityAtmoPoints) this.cityAtmoPoints.visible = true;
+    if (this.curbMeshes) this.curbMeshes.forEach((m) => (m.visible = true));
+    if (this.sidewalkMeshes) this.sidewalkMeshes.forEach((m) => (m.visible = true));
+    if (this.scenery) this.scenery.forEach((m) => (m.visible = true));
+    if (this.gantries) this.gantries.forEach((m) => (m.visible = true));
+    if (this.roadPuddles) this.roadPuddles.forEach((p) => { if (p.mesh) p.mesh.visible = true; });
 
     if (isLobby) {
       const isPolice = this.role === 'police';
       if (this.lobbyRingMat) this.lobbyRingMat.color.setHex(isPolice ? 0x3b82f6 : 0x19e07e);
       if (this.lobbyRimLight) this.lobbyRimLight.color.setHex(isPolice ? 0x38bdf8 : 0x19e07e);
-      if (this.lobbyStudioUniforms) {
-        this.lobbyStudioUniforms.uTopColor.value.setHex(isPolice ? 0x060e19 : 0x06120c);
-        this.lobbyStudioUniforms.uCenterColor.value.setHex(isPolice ? 0x112b4d : 0x133827);
-        this.lobbyStudioUniforms.uBottomColor.value.setHex(0x060e0a);
+      if (this.hemiLight) this.hemiLight.intensity = 1.24;
+      if (this.sunLight) this.sunLight.intensity = 1.76;
+      if (this.scene.fog && typeof this.scene.fog.density === 'number') {
+        this.scene.fog.density = 0.0068;
       }
-      if (this.scene.fog) {
-        this.scene.fog.near = 90;
-        this.scene.fog.far = 220;
+    } else {
+      if (this.hemiLight) this.hemiLight.intensity = 0.92;
+      if (this.sunLight) this.sunLight.intensity = 1.56;
+      if (this.scene.fog && typeof this.scene.fog.density === 'number') {
+        this.scene.fog.density =
+          this.city?.id === 'kano' ? 0.0138 : this.city?.id === 'enugu' ? 0.0112 : 0.0092;
       }
-    } else if (this.scene.fog) {
-      const fogNear = this.city?.fogNear ?? 32;
-      const fogFar = this.city?.fogFar ?? 138;
-      this.scene.fog.near = fogNear;
-      this.scene.fog.far = fogFar;
     }
   }
 
@@ -3963,12 +3898,12 @@ export class LagosRunnerGame {
           this.thief.rightArm.shoulder.rotation.x = -0.78 + Math.sin(t * 3) * 0.06;
           this.thief.leftArm.shoulder.rotation.x = -0.78;
         }
-        // Frame the HD character cleanly inside the open spotlight window BETWEEN the logo & bottom command deck!
+        // Frame the brightly-lit HD character clearly in front of the sunlit street between title plaque & command deck!
         const targetCam = isPortrait
-          ? new THREE.Vector3(Math.sin(t * 0.35) * 0.32 + 0.3, 1.62, 4.18)
-          : new THREE.Vector3(Math.sin(t * 0.35) * 0.42 + 0.65, 1.78, 3.65);
+          ? new THREE.Vector3(Math.sin(t * 0.35) * 0.28 + 0.32, 1.66, 3.92)
+          : new THREE.Vector3(Math.sin(t * 0.35) * 0.38 + 0.62, 1.78, 3.55);
         this.camera.position.lerp(targetCam, dt * 4);
-        this.camera.lookAt(0, isPortrait ? 0.86 : 1.05, 0);
+        this.camera.lookAt(0, isPortrait ? 0.94 : 1.06, 0);
       }
     } else if (this.state === 'INTRO') {
       this._updateIntro(dt);
