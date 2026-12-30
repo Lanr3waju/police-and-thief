@@ -1982,6 +1982,9 @@ export function createDanfo(cityConfig = null) {
   if (cityConfig?.vehicle?.primaryKind === 'micra') {
     return createMicra(cityConfig);
   }
+  if (cityConfig?.vehicle?.primaryKind === 'container') {
+    return createShippingContainer(cityConfig);
+  }
 
   const g = new THREE.Group();
   const bodyColor = cityConfig?.vehicle?.bodyColor ?? 0xf6b900;
@@ -2821,6 +2824,95 @@ export function createCityLandmark(landmarkId) {
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(14, 3.8), new THREE.MeshBasicMaterial({ map: signTex }));
     sign.position.set(24, 12, -85.3);
     g.add(sign);
+  } else if (landmarkId === 'cape_coast_castle') {
+    // CAPE COAST, GHANA: Iconic Whitewashed Atlantic Fortress Ramparts & Ocean Bay!
+    const fortMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 });
+    const mainWall = new THREE.Mesh(new THREE.BoxGeometry(34, 15, 10), fortMat);
+    mainWall.position.set(22, 7.5, -92);
+    g.add(mainWall);
+    [-14, 0, 14].forEach((bx) => {
+      const bastion = new THREE.Mesh(new THREE.BoxGeometry(8, 21, 11), fortMat);
+      bastion.position.set(22 + bx, 10.5, -92);
+      g.add(bastion);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(8.5, 1.4, 11.5), trimMat);
+      cap.position.set(22 + bx, 21.4, -92);
+      g.add(cap);
+    });
+    const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 12, 8), MATS.steel);
+    flagPole.position.set(22, 27, -92);
+    g.add(flagPole);
+    const signTex = makeSignTexture('CAPE COAST CASTLE', '#0369a1', '#fef08a', 'CENTRAL • GHANA 🇬🇭');
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(20, 4.2), new THREE.MeshBasicMaterial({ map: signTex }));
+    sign.position.set(22, 12, -86.6);
+    g.add(sign);
+  } else if (landmarkId === 'takoradi_harbour') {
+    // TAKORADI (TAADI), GHANA: Western Oil-City Harbour Cranes & Carnival Arch!
+    const craneOrange = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.35, metalness: 0.45 });
+    const craneBlue = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.45 });
+    [-12, 10].forEach((cx, idx) => {
+      const mat = idx === 0 ? craneOrange : craneBlue;
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(3.2, 32, 3.2), mat);
+      tower.position.set(22 + cx, 16, -92);
+      g.add(tower);
+      const boom = new THREE.Mesh(new THREE.BoxGeometry(18, 2.2, 2.2), mat);
+      boom.position.set(22 + cx - 4, 30, -92);
+      boom.rotation.z = 0.24;
+      g.add(boom);
+    });
+    const signTex = makeSignTexture('TAKORADI HARBOUR', '#ea580c', '#fef08a', 'TAADI • OIL CITY 🇬🇭');
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(18, 4), new THREE.MeshBasicMaterial({ map: signTex }));
+    sign.position.set(22, 11, -86.5);
+    g.add(sign);
+  } else if (landmarkId === 'tamale_mosque') {
+    // TAMALE, GHANA: Northern Savannah Golden-White Central Mosque & Minarets!
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.6 });
+    const domeMat = new THREE.MeshPhysicalMaterial({ color: 0x0284c7, roughness: 0.25, metalness: 0.45, clearcoat: 0.7 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(24, 13, 14), wallMat);
+    base.position.set(22, 6.5, -92);
+    g.add(base);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(7.8, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.58), domeMat);
+    dome.position.set(22, 13, -92);
+    g.add(dome);
+    const finial = new THREE.Mesh(new THREE.ConeGeometry(1.1, 4.2, 10), MATS.gold);
+    finial.position.set(22, 22.5, -92);
+    g.add(finial);
+    [-11, 11].forEach((mx) => {
+      const minaret = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.7, 27, 12), wallMat);
+      minaret.position.set(22 + mx, 13.5, -92);
+      g.add(minaret);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(1.8, 4.5, 10), MATS.gold);
+      cap.position.set(22 + mx, 28.5, -92);
+      g.add(cap);
+    });
+    const signTex = makeSignTexture('TAMALE CENTRAL', '#b45309', '#fef08a', 'NORTHERN SAVANNAH 🇬🇭');
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(18, 3.8), new THREE.MeshBasicMaterial({ map: signTex }));
+    sign.position.set(22, 8.5, -84.6);
+    g.add(sign);
+  } else if (landmarkId === 'tema_port_cranes') {
+    // TEMA, GHANA: Giant Harbour STS Port Cranes + Stacked Colorful Shipping Containers!
+    const craneBlue = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3, metalness: 0.5 });
+    const craneGold = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.4 });
+    [-10, 10].forEach((cx) => {
+      const leg1 = new THREE.Mesh(new THREE.BoxGeometry(2.4, 34, 2.4), craneBlue);
+      leg1.position.set(22 + cx, 17, -92);
+      g.add(leg1);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(22, 2.5, 2.5), craneGold);
+      arm.position.set(22 + cx - 5, 33, -92);
+      g.add(arm);
+    });
+    [0xe11d48, 0x2563eb, 0x059669, 0xea580c].forEach((col, i) => {
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(9.5, 4.2, 4.6),
+        new THREE.MeshStandardMaterial({ color: col, roughness: 0.42, metalness: 0.35 })
+      );
+      box.position.set(16 + (i % 2) * 11, 2.1 + Math.floor(i / 2) * 4.3, -86);
+      g.add(box);
+    });
+    const signTex = makeSignTexture('TEMA PORT • 0°', '#0284c7', '#fef08a', 'HARBOUR CONTAINER YARD 🇬🇭');
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(18, 4), new THREE.MeshBasicMaterial({ map: signTex }));
+    sign.position.set(22, 22, -88.5);
+    g.add(sign);
   } else {
     // LAGOS: Iconic National Theatre Fluted Crown Dome with Eko Golden-Yellow Rim matching Lagos Danfos!
     const domeMat = new THREE.MeshStandardMaterial({ color: 0xded9ce, roughness: 0.65 });
@@ -3632,5 +3724,338 @@ export function createThrownBaton() {
   trailRing.rotation.y = Math.PI / 2;
   g.add(trailRing);
 
+  return g;
+}
+
+/**
+ * Colorful Corrugated 3D Tema Harbour Shipping Container (Subway Surfers Rooftop Parkour!)
+ * Cycles vibrant crimson, cobalt, emerald, tangerine & royal violet with walkable yellow-trimmed roof!
+ */
+const CONTAINER_COLORS = [0xe11d48, 0x2563eb, 0x059669, 0xea580c, 0x7c3aed];
+let containerColorIdx = 0;
+
+export function createShippingContainer(cityConfig = null) {
+  const g = new THREE.Group();
+  const col = CONTAINER_COLORS[containerColorIdx++ % CONTAINER_COLORS.length];
+  const bodyMat = new THREE.MeshPhysicalMaterial({
+    color: col,
+    roughness: 0.34,
+    metalness: 0.38,
+    clearcoat: 0.45,
+  });
+  const ribMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(col).multiplyScalar(0.82),
+    roughness: 0.42,
+    metalness: 0.42,
+  });
+
+  // Main cargo box (walkable top at y = 2.52!)
+  const box = new THREE.Mesh(new THREE.BoxGeometry(2.14, 2.5, 4.96), bodyMat);
+  box.position.y = 1.25;
+  g.add(box);
+
+  // Corrugated steel vertical ribs along both sides for crisp 4K detail
+  for (let z = -2.1; z <= 2.1; z += 0.42) {
+    const ribL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.16, 0.16), ribMat);
+    ribL.position.set(-1.08, 1.25, z);
+    g.add(ribL);
+    const ribR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.16, 0.16), ribMat);
+    ribR.position.set(1.08, 1.25, z);
+    g.add(ribR);
+  }
+
+  // Heavy steel roof-edge safety rails & non-slip walkway stripes (makes container roof jump targets crystal clear!)
+  [-0.96, 0.96].forEach((rx) => {
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 4.98), MATS.danfoYellow);
+    trim.position.set(rx, 2.51, 0);
+    g.add(trim);
+  });
+
+  // Front cargo doors & locking rods
+  const doorLine = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.26, 0.08), MATS.black);
+  doorLine.position.set(0, 1.25, 2.49);
+  g.add(doorLine);
+  [-0.36, 0.36].forEach((lx) => {
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.22, 8), MATS.steel);
+    bar.position.set(lx, 1.25, 2.52);
+    g.add(bar);
+  });
+
+  const signText = cityConfig?.vehicle?.routeSign || 'TEMA PORT • GH';
+  const stencilTex = makeSignTexture(signText, '#0f172a', '#fde047');
+  const stencil = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.75, 0.42),
+    new THREE.MeshBasicMaterial({ map: stencilTex })
+  );
+  stencil.position.set(0, 2.02, 2.51);
+  g.add(stencil);
+
+  return enableShadows(g);
+}
+
+/**
+ * SUBWAY SURFERS POWER-UP 1: 🧲 Glowing Naira Magnet Pickup
+ */
+export function createMagnetPickup() {
+  const g = new THREE.Group();
+
+  const floorRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.72, 0.06, 10, 28),
+    new THREE.MeshBasicMaterial({ color: 0x06b6d4 })
+  );
+  floorRing.rotation.x = Math.PI / 2;
+  floorRing.position.y = 0.08;
+  g.add(floorRing);
+
+  const magGroup = new THREE.Group();
+  magGroup.position.y = 1.05;
+
+  const redMat = new THREE.MeshPhysicalMaterial({
+    color: 0xef4444,
+    roughness: 0.2,
+    metalness: 0.45,
+    clearcoat: 0.9,
+    emissive: 0x7f1d1d,
+    emissiveIntensity: 0.45,
+  });
+  const tipMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    roughness: 0.2,
+    metalness: 0.85,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.35,
+  });
+
+  // U-shape horseshoe arc + 2 arms + silver magnetic poles
+  const arc = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.11, 12, 24, Math.PI), redMat);
+  arc.rotation.z = Math.PI;
+  arc.position.y = -0.14;
+  magGroup.add(arc);
+
+  [-0.32, 0.32].forEach((x) => {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.36, 12), redMat);
+    arm.position.set(x, 0.04, 0);
+    magGroup.add(arm);
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.18, 12), tipMat);
+    tip.position.set(x, 0.28, 0);
+    magGroup.add(tip);
+  });
+
+  const halo = new THREE.Mesh(
+    new THREE.TorusGeometry(0.62, 0.036, 8, 24),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.8 })
+  );
+  magGroup.add(halo);
+  g.add(magGroup);
+
+  return g;
+}
+
+/**
+ * SUBWAY SURFERS POWER-UP 2: 👟 Glowing Super Sneakers Pickup (High-Jump onto Bus Roofs!)
+ */
+export function createSneakersPickup() {
+  const g = new THREE.Group();
+
+  const floorRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.72, 0.06, 10, 28),
+    new THREE.MeshBasicMaterial({ color: 0x22c55e })
+  );
+  floorRing.rotation.x = Math.PI / 2;
+  floorRing.position.y = 0.08;
+  g.add(floorRing);
+
+  const neonMat = new THREE.MeshPhysicalMaterial({
+    color: 0x22c55e,
+    roughness: 0.22,
+    metalness: 0.25,
+    clearcoat: 0.85,
+    emissive: 0x14532d,
+    emissiveIntensity: 0.45,
+  });
+  const soleMat = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    roughness: 0.3,
+    emissive: 0xca8a04,
+    emissiveIntensity: 0.35,
+  });
+
+  const pair = new THREE.Group();
+  pair.position.y = 1.02;
+  [-0.24, 0.24].forEach((x, idx) => {
+    const shoe = new THREE.Group();
+    shoe.position.set(x, idx === 0 ? 0.06 : -0.06, 0);
+    shoe.rotation.x = -0.25;
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.62), soleMat);
+    sole.position.y = -0.1;
+    shoe.add(sole);
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.48), neonMat);
+    upper.position.set(0, 0.08, -0.04);
+    shoe.add(upper);
+    const wing = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.36, 4), MATS.gold);
+    wing.rotation.z = idx === 0 ? 1.15 : -1.15;
+    wing.position.set(idx === 0 ? -0.22 : 0.22, 0.14, -0.12);
+    shoe.add(wing);
+    pair.add(shoe);
+  });
+
+  const halo = new THREE.Mesh(
+    new THREE.TorusGeometry(0.62, 0.036, 8, 24),
+    new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.85 })
+  );
+  pair.add(halo);
+  g.add(pair);
+
+  return g;
+}
+
+/**
+ * SUBWAY SURFERS POWER-UP 3: ⚡ Radiant 2× Multiplier Pickup
+ */
+export function createMultiplierPickup() {
+  const g = new THREE.Group();
+
+  const floorRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.72, 0.06, 10, 28),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+  );
+  floorRing.rotation.x = Math.PI / 2;
+  floorRing.position.y = 0.08;
+  g.add(floorRing);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(128, 128, 18, 128, 128, 120);
+  grad.addColorStop(0, '#fef08a');
+  grad.addColorStop(0.65, '#f59e0b');
+  grad.addColorStop(1, '#b45309');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(14, 14, 228, 228);
+  ctx.fillStyle = '#090f18';
+  ctx.font = '900 132px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('2X', 128, 134);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    emissive: 0xf59e0b,
+    emissiveMap: tex,
+    emissiveIntensity: 0.45,
+    roughness: 0.25,
+    metalness: 0.35,
+  });
+
+  const badge = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.76, 0.24), mat);
+  badge.position.y = 1.08;
+  g.add(badge);
+
+  const halo = new THREE.Mesh(
+    new THREE.TorusGeometry(0.64, 0.04, 8, 24),
+    new THREE.MeshBasicMaterial({ color: 0xfde047 })
+  );
+  halo.position.y = 1.08;
+  g.add(halo);
+
+  return g;
+}
+
+/**
+ * SUBWAY SURFERS DAILY CITY LETTER HUNT: Floating Golden 3D Letter Cube (L-A-G-O-S, T-E-M-A, A-C-C-R-A...)
+ */
+export function createLetterPickup(char = 'L') {
+  const g = new THREE.Group();
+  const letter = String(char || 'A').slice(0, 1).toUpperCase();
+
+  const floorRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.68, 0.055, 10, 26),
+    new THREE.MeshBasicMaterial({ color: 0x19e07e })
+  );
+  floorRing.rotation.x = Math.PI / 2;
+  floorRing.position.y = 0.08;
+  g.add(floorRing);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, '#10b981');
+  grad.addColorStop(1, '#047857');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = '#ffd13b';
+  ctx.lineWidth = 18;
+  ctx.strokeRect(12, 12, 232, 232);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 154px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(letter, 128, 138);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const cubeMat = new THREE.MeshStandardMaterial({
+    map: tex,
+    emissive: 0x10b981,
+    emissiveMap: tex,
+    emissiveIntensity: 0.42,
+    roughness: 0.25,
+    metalness: 0.3,
+  });
+
+  const cube = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.74, 0.74), cubeMat);
+  cube.position.y = 1.12;
+  g.add(cube);
+
+  return g;
+}
+
+/**
+ * SUBWAY SURFERS HOVERBOARD EQUIVALENT: 🛡️ Double-Tap Street Shield Forcefield Aura!
+ * Translucent glowing emerald-gold protective dome + twin spinning energy rings around the runner!
+ */
+export function createStreetShieldAura() {
+  const g = new THREE.Group();
+
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(1.18, 24, 18),
+    new THREE.MeshBasicMaterial({
+      color: 0x19e07e,
+      transparent: true,
+      opacity: 0.18,
+      wireframe: false,
+      depthWrite: false,
+    })
+  );
+  dome.position.y = 1.05;
+  g.add(dome);
+
+  const ring1 = new THREE.Mesh(
+    new THREE.TorusGeometry(1.12, 0.055, 10, 36),
+    new THREE.MeshBasicMaterial({ color: 0xffd13b, transparent: true, opacity: 0.92 })
+  );
+  ring1.rotation.x = Math.PI / 2;
+  ring1.position.y = 0.22;
+  g.add(ring1);
+
+  const ring2 = new THREE.Mesh(
+    new THREE.TorusGeometry(1.06, 0.045, 10, 36),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 })
+  );
+  ring2.position.y = 1.05;
+  ring2.rotation.x = Math.PI * 0.35;
+  g.add(ring2);
+
+  g.userData.ring1 = ring1;
+  g.userData.ring2 = ring2;
+  g.userData.dome = dome;
   return g;
 }

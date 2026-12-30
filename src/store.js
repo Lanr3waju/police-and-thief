@@ -607,6 +607,23 @@ function defaultState() {
     arrests: 0,
     wallet: 0,
     extraLives: 0,
+    streetShields: 2, // 2 free starter Double-Tap Street Shields (Hoverboard equivalent!)
+    powerupLevels: {
+      magnet: 1,
+      sneakers: 1,
+      multiplier: 1,
+      shield: 1,
+    },
+    scoreMultiplier: 1, // Permanent ×1 → ×30 Score Multiplier unlocked by completing 3-Mission Sets!
+    missionSetIndex: 0,
+    activeMissions: buildMissionSet(0),
+    dailyLetters: {
+      dateKey: '',
+      cityId: 'lagos',
+      word: 'LAGOS',
+      collectedCount: 0,
+      claimed: false,
+    },
     customPlateUnlocked: false,
     plateText: 'EKO 234',
     owned: {
@@ -635,6 +652,168 @@ function defaultState() {
   };
 }
 
+export const STREET_SHIELD_PRICE = 400;
+
+export const POWERUP_UPGRADE_SPECS = [
+  {
+    id: 'magnet',
+    name: 'Naira Magnet',
+    icon: '🧲',
+    desc: 'Pulls all 3 lanes of Naira coins & notes straight to you',
+    baseDur: 8.5,
+    stepDur: 2.0,
+    basePrice: 1200,
+    maxLevel: 5,
+  },
+  {
+    id: 'sneakers',
+    name: 'Super Sneakers',
+    icon: '👟',
+    desc: 'Super-jump straight onto Danfo & Container roofs without ramps',
+    baseDur: 9.0,
+    stepDur: 2.0,
+    basePrice: 1200,
+    maxLevel: 5,
+  },
+  {
+    id: 'multiplier',
+    name: '2× Cash & Score',
+    icon: '⚡',
+    desc: 'Doubles Naira earnings & score rate while active',
+    baseDur: 9.0,
+    stepDur: 2.0,
+    basePrice: 1400,
+    maxLevel: 5,
+  },
+  {
+    id: 'shield',
+    name: 'Street Shield',
+    icon: '🛡️',
+    desc: 'Double-tap protection aura duration before expiring',
+    baseDur: 14.0,
+    stepDur: 2.5,
+    basePrice: 1500,
+    maxLevel: 5,
+  },
+];
+
+const CITY_HUNT_WORDS = {
+  lagos: 'LAGOS',
+  oyo: 'IBADAN',
+  abuja: 'ABUJA',
+  portharcourt: 'PHCITY',
+  benin: 'BENIN',
+  kano: 'KANO',
+  enugu: 'ENUGU',
+  accra: 'ACCRA',
+  kumasi: 'KUMASI',
+  capecoast: 'CASTLE',
+  takoradi: 'TAADI',
+  tamale: 'TAMALE',
+  tema: 'TEMA',
+};
+
+function todayDateKey() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function buildMissionSet(setIndex = 0) {
+  const tier = Math.max(0, Number(setIndex) || 0);
+  const scale = 1 + Math.min(2.4, tier * 0.22);
+  const pool = [
+    {
+      id: `jumps_${tier}`,
+      stat: 'jumps',
+      mode: 'cumulative',
+      icon: '🦘',
+      label: `Jump over ${Math.round(12 * scale)} obstacles`,
+      target: Math.round(12 * scale),
+      progress: 0,
+      done: false,
+    },
+    {
+      id: `nearmiss_${tier}`,
+      stat: 'nearMisses',
+      mode: 'cumulative',
+      icon: '⚡',
+      label: `Nail ${Math.round(5 * scale)} Near-Miss dodges`,
+      target: Math.round(5 * scale),
+      progress: 0,
+      done: false,
+    },
+    {
+      id: `naira_run_${tier}`,
+      stat: 'nairaRun',
+      mode: 'single_run',
+      icon: '💰',
+      label: `Grab ₦${(Math.round((12 + tier * 4) * 100)).toLocaleString()} in one run`,
+      target: Math.round((12 + tier * 4) * 100),
+      progress: 0,
+      done: false,
+    },
+    {
+      id: `slides_${tier}`,
+      stat: 'slides',
+      mode: 'cumulative',
+      icon: '💨',
+      label: `Slide ${Math.round(8 * scale)} times on the street`,
+      target: Math.round(8 * scale),
+      progress: 0,
+      done: false,
+    },
+    {
+      id: `dist_run_${tier}`,
+      stat: 'distanceRun',
+      mode: 'single_run',
+      icon: '🏃',
+      label: `Reach ${Math.round(450 + tier * 120)}m in a single run`,
+      target: Math.round(450 + tier * 120),
+      progress: 0,
+      done: false,
+    },
+    {
+      id: `ramps_${tier}`,
+      stat: 'ramps',
+      mode: 'cumulative',
+      icon: '🚌',
+      label: `Climb ${Math.max(2, Math.round(2 + tier * 0.8))} Bus/Container Ramps`,
+      target: Math.max(2, Math.round(2 + tier * 0.8)),
+      progress: 0,
+      done: false,
+    },
+    {
+      id: `powerups_${tier}`,
+      stat: 'powerups',
+      mode: 'cumulative',
+      icon: '🧲',
+      label: `Collect ${Math.max(3, Math.round(3 + tier * 1.1))} Power-Ups or Vehicles`,
+      target: Math.max(3, Math.round(3 + tier * 1.1)),
+      progress: 0,
+      done: false,
+    },
+    {
+      id: `dist_total_${tier}`,
+      stat: 'distanceTotal',
+      mode: 'cumulative',
+      icon: '🗺️',
+      label: `Run ${Math.round(1200 * scale).toLocaleString()}m total`,
+      target: Math.round(1200 * scale),
+      progress: 0,
+      done: false,
+    },
+  ];
+  const start = (tier * 3) % pool.length;
+  return [
+    pool[start % pool.length],
+    pool[(start + 1) % pool.length],
+    pool[(start + 2) % pool.length],
+  ];
+}
+
 export class PlayerStore {
   constructor() {
     this.data = this._load();
@@ -650,6 +829,15 @@ export class PlayerStore {
       return {
         ...def,
         ...parsed,
+        streetShields: typeof parsed.streetShields === 'number' ? parsed.streetShields : def.streetShields,
+        powerupLevels: { ...def.powerupLevels, ...(parsed.powerupLevels || {}) },
+        scoreMultiplier: Math.max(1, Math.min(30, Number(parsed.scoreMultiplier) || 1)),
+        missionSetIndex: Math.max(0, Number(parsed.missionSetIndex) || 0),
+        activeMissions:
+          Array.isArray(parsed.activeMissions) && parsed.activeMissions.length === 3
+            ? parsed.activeMissions
+            : buildMissionSet(Number(parsed.missionSetIndex) || 0),
+        dailyLetters: { ...def.dailyLetters, ...(parsed.dailyLetters || {}) },
         owned: { ...def.owned, ...(parsed.owned || {}) },
         equipped: { ...def.equipped, ...(parsed.equipped || {}) },
         casualties: { ...def.casualties, ...(parsed.casualties || {}) },
@@ -804,6 +992,142 @@ export class PlayerStore {
     this.data.extraLives--;
     this._save();
     return true;
+  }
+
+  buyStreetShield(qty = 1) {
+    const total = STREET_SHIELD_PRICE * qty;
+    if (this.data.wallet < total) {
+      return { ok: false, error: `Need ₦${(total - this.data.wallet).toLocaleString()} more!` };
+    }
+    this.data.wallet -= total;
+    this.data.streetShields = (this.data.streetShields || 0) + qty;
+    this._save();
+    return { ok: true, shields: this.data.streetShields };
+  }
+
+  consumeStreetShield() {
+    if ((this.data.streetShields || 0) <= 0) return false;
+    this.data.streetShields--;
+    this._save();
+    return true;
+  }
+
+  getPowerupLevel(key) {
+    return Math.max(1, Math.min(5, Number(this.data.powerupLevels?.[key]) || 1));
+  }
+
+  getPowerupDuration(key) {
+    const spec = POWERUP_UPGRADE_SPECS.find((p) => p.id === key);
+    if (!spec) return 9.0;
+    return spec.baseDur + (this.getPowerupLevel(key) - 1) * spec.stepDur;
+  }
+
+  getPowerupUpgradePrice(key) {
+    const spec = POWERUP_UPGRADE_SPECS.find((p) => p.id === key);
+    if (!spec) return 1500;
+    const lvl = this.getPowerupLevel(key);
+    return Math.round(spec.basePrice * Math.pow(1.65, lvl - 1) / 50) * 50;
+  }
+
+  upgradePowerup(key) {
+    const spec = POWERUP_UPGRADE_SPECS.find((p) => p.id === key);
+    if (!spec) return { ok: false, error: 'Unknown power-up' };
+    const lvl = this.getPowerupLevel(key);
+    if (lvl >= spec.maxLevel) return { ok: false, error: 'Max level reached!' };
+    const price = this.getPowerupUpgradePrice(key);
+    if (this.data.wallet < price) {
+      return { ok: false, error: `Need ₦${(price - this.data.wallet).toLocaleString()} more!` };
+    }
+    this.data.wallet -= price;
+    this.data.powerupLevels[key] = lvl + 1;
+    this._save();
+    return { ok: true, level: lvl + 1, duration: this.getPowerupDuration(key) };
+  }
+
+  getDailyLetterState(cityId = 'lagos') {
+    const today = todayDateKey();
+    const dl = this.data.dailyLetters || {};
+    if (dl.dateKey !== today || !dl.word) {
+      const word = CITY_HUNT_WORDS[cityId] || 'LAGOS';
+      this.data.dailyLetters = {
+        dateKey: today,
+        cityId,
+        word,
+        collectedCount: 0,
+        claimed: false,
+      };
+      this._save();
+    }
+    return this.data.dailyLetters;
+  }
+
+  collectNextDailyLetter(cityId = 'lagos') {
+    const dl = this.getDailyLetterState(cityId);
+    if (dl.claimed || dl.collectedCount >= dl.word.length) {
+      return { ok: false, completed: false };
+    }
+    const letter = dl.word[dl.collectedCount];
+    dl.collectedCount++;
+    let completed = false;
+    let reward = 0;
+    if (dl.collectedCount >= dl.word.length) {
+      dl.claimed = true;
+      completed = true;
+      reward = 2500;
+      this.data.wallet += reward;
+      this.data.streetShields = (this.data.streetShields || 0) + 1;
+    }
+    this._save();
+    return {
+      ok: true,
+      letter,
+      word: dl.word,
+      collectedCount: dl.collectedCount,
+      completed,
+      reward,
+      freeShield: completed ? 1 : 0,
+    };
+  }
+
+  recordRunMissions(runStats = {}) {
+    if (!Array.isArray(this.data.activeMissions) || this.data.activeMissions.length !== 3) {
+      this.data.activeMissions = buildMissionSet(this.data.missionSetIndex || 0);
+    }
+    const newlyCompleted = [];
+    for (const m of this.data.activeMissions) {
+      if (m.done) continue;
+      const val = Number(runStats[m.stat] || 0);
+      if (val <= 0) continue;
+      if (m.mode === 'single_run') {
+        m.progress = Math.max(m.progress || 0, val);
+      } else {
+        m.progress = (m.progress || 0) + val;
+      }
+      if (m.progress >= m.target) {
+        m.progress = m.target;
+        m.done = true;
+        newlyCompleted.push(m);
+      }
+    }
+
+    let setCompleted = false;
+    let reward = 0;
+    if (this.data.activeMissions.every((m) => m.done)) {
+      setCompleted = true;
+      reward = 1000 + (this.data.missionSetIndex || 0) * 350;
+      this.data.wallet += reward;
+      this.data.scoreMultiplier = Math.min(30, (this.data.scoreMultiplier || 1) + 1);
+      this.data.missionSetIndex = (this.data.missionSetIndex || 0) + 1;
+      this.data.activeMissions = buildMissionSet(this.data.missionSetIndex);
+    }
+    this._save();
+    return {
+      newlyCompleted,
+      setCompleted,
+      reward,
+      newMultiplier: this.data.scoreMultiplier || 1,
+      activeMissions: this.data.activeMissions,
+    };
   }
 
   saveCustomPlate(rawText) {

@@ -873,6 +873,83 @@ export class SoundFX {
     osc.stop(now + 0.18);
   }
 
+  playPowerupPickup(type = 'magnet') {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    const notes =
+      type === 'sneakers'
+        ? [440, 587.33, 880]
+        : type === 'multiplier'
+        ? [523.25, 659.25, 1046.5]
+        : [392, 523.25, 783.99];
+    notes.forEach((freq, i) => {
+      const t = now + i * 0.055;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.16, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      osc.connect(g).connect(this.master);
+      osc.start(t);
+      osc.stop(t + 0.24);
+    });
+  }
+
+  playShieldActivate() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(280, now);
+    osc.frequency.exponentialRampToValueAtTime(840, now + 0.24);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.22, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    osc.connect(g).connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.3);
+  }
+
+  playShieldShatter() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    [980, 620, 310].forEach((freq, i) => {
+      const t = now + i * 0.04;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.45, t + 0.16);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.18, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      osc.connect(g).connect(this.master);
+      osc.start(t);
+      osc.stop(t + 0.2);
+    });
+  }
+
+  playLetterPickup(completed = false) {
+    if (!this._ready()) return;
+    if (completed) {
+      this.playMilestone();
+      return;
+    }
+    const now = this.ctx.currentTime;
+    [659.25, 880, 1174.66].forEach((freq, i) => {
+      const t = now + i * 0.05;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.14, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      osc.connect(g).connect(this.master);
+      osc.start(t);
+      osc.stop(t + 0.22);
+    });
+  }
+
   playVoice(key, priority = false, pan = 0) {
     const file = VOICE_FILES[key];
     if (!file || !this._ready()) return;

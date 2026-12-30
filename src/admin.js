@@ -153,6 +153,17 @@ function renderSummary(summary) {
     el('kpi-1v1-meta').textContent = `${activeMatches} live now • ${human1v1} PvP • ${bot1v1} bot`;
   }
 
+  if (el('kpi-downloads')) {
+    const dlAll = Number(summary.total_downloads_all || 0);
+    const dlAnd = Number(summary.downloads_android || 0);
+    const dlIos = Number(summary.downloads_ios || 0);
+    const dlDesk = Number(summary.downloads_desktop || 0);
+    const dlLaunches = Number(summary.total_standalone_launches || 0);
+    const dlToday = Number(summary.downloads_today || 0);
+    el('kpi-downloads').textContent = dlAll.toLocaleString();
+    el('kpi-downloads-meta').textContent = `${dlAnd} Android • ${dlIos} iOS • ${dlDesk} PC · ${dlLaunches} opens (${dlToday} today)`;
+  }
+
   el('kpi-total-players').textContent = totalReg.toLocaleString();
   el('kpi-total-players-meta').textContent = `${summary.secured_accounts || 0} secured 🔒 • ${summary.total_unique_visitors || totalReg} visitors`;
 
@@ -698,6 +709,63 @@ function renderSessionsTable(sessions) {
   });
 }
 
+function renderDownloadsTable(downloads, summary) {
+  const list = Array.isArray(downloads) ? downloads : [];
+  if (el('tab-count-downloads')) {
+    el('tab-count-downloads').textContent = String(summary?.total_downloads_all ?? list.length);
+  }
+  if (el('downloads-platform-summary')) {
+    el('downloads-platform-summary').innerHTML = `
+      <span class="badge badge-thief">🤖 ${Number(summary?.downloads_android || 0)} Android</span>
+      <span class="badge badge-police">🍎 ${Number(summary?.downloads_ios || 0)} iOS</span>
+      <span class="badge badge-guest">💻 ${Number(summary?.downloads_desktop || 0)} Desktop</span>
+      <span class="badge badge-queue">🚀 ${Number(summary?.total_standalone_launches || 0)} Launches</span>
+    `;
+  }
+  const tbody = el('downloads-tbody');
+  if (!tbody) return;
+  if (list.length === 0) {
+    tbody.innerHTML =
+      '<tr><td colspan="7" class="empty-cell">No PWA downloads recorded yet — installs appear here automatically when players install on mobile or desktop.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list
+    .map((d) => {
+      const platBadge = /ios/i.test(d.platform)
+        ? '<span class="badge badge-police">🍎 iOS Home Screen</span>'
+        : /android/i.test(d.platform)
+        ? '<span class="badge badge-thief">🤖 Android PWA</span>'
+        : '<span class="badge badge-guest">💻 Desktop PWA</span>';
+      return `
+        <tr class="${d.player_id ? 'clickable' : ''}" ${d.player_id ? `data-player-id="${escapeHtml(d.player_id)}"` : ''}>
+          <td>
+            <div class="player-cell">
+              <span>${renderFlagHtml(d.country_code || 'NG')}${d.is_registered ? '@' : ''}${escapeHtml(d.username)}</span>
+              ${!d.is_registered ? '<span class="badge badge-guest">GUEST</span>' : ''}
+            </div>
+          </td>
+          <td>${platBadge}</td>
+          <td>
+            <span>${escapeHtml(d.device_type || '—')} / ${escapeHtml(d.os_name || '—')}</span>
+            <span class="sub-line">${escapeHtml(d.browser_name || '—')}</span>
+          </td>
+          <td><span class="badge badge-returning">${escapeHtml(d.install_source || 'install')}</span></td>
+          <td><strong class="naira-val">${Number(d.standalone_launches || 1)}×</strong></td>
+          <td>
+            <strong>${formatRelativeTime(d.installed_at)}</strong>
+            <span class="sub-line">${formatExactTime(d.installed_at)}</span>
+          </td>
+          <td>${formatRelativeTime(d.last_launch_at)}</td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  tbody.querySelectorAll('tr[data-player-id]').forEach((row) => {
+    row.addEventListener('click', () => openPlayerDrawer(row.getAttribute('data-player-id')));
+  });
+}
+
 function renderRunsTable(runs) {
   const list = Array.isArray(runs) ? runs : [];
   el('tab-count-runs').textContent = String(list.length);
@@ -973,6 +1041,7 @@ async function loadDashboard(silent = false) {
     renderMultiplayerTab(res.live_queue, res.recent_matches, res.summary);
     renderBreakdowns(res);
     renderSessionsTable(res.sessions);
+    renderDownloadsTable(res.recent_downloads, res.summary);
     renderRunsTable(res.recent_runs);
     el('last-updated-label').textContent = `Updated ${new Date(res.generated_at).toLocaleTimeString()}`;
   } catch (err) {
@@ -1052,7 +1121,7 @@ function switchAdminTab(tabName) {
   el('section-tabs').querySelectorAll('.tab-btn').forEach((b) => {
     b.classList.toggle('active', b.getAttribute('data-tab') === activeTab);
   });
-  ['players', 'multiplayer', 'overview', 'sessions', 'runs'].forEach((t) => {
+  ['players', 'multiplayer', 'overview', 'sessions', 'downloads', 'runs'].forEach((t) => {
     const panel = el(`tab-${t}`);
     if (panel) panel.classList.toggle('hidden', t !== activeTab);
   });

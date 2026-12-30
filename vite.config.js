@@ -1,5 +1,17 @@
-import { resolve } from 'path';
+import { resolve, relative } from 'path';
+import { readdirSync, statSync, readFileSync, writeFileSync, existsSync } from 'fs';
 import { defineConfig } from 'vite';
+
+function walkFiles(dir, out = []) {
+  if (!existsSync(dir)) return out;
+  for (const name of readdirSync(dir)) {
+    const full = resolve(dir, name);
+    const st = statSync(full);
+    if (st.isDirectory()) walkFiles(full, out);
+    else out.push(full);
+  }
+  return out;
+}
 
 export default defineConfig({
   server: {
@@ -16,6 +28,30 @@ export default defineConfig({
           }
           next();
         });
+      },
+    },
+    {
+      name: 'pwa-offline-precache-manifest',
+      closeBundle() {
+        const distDir = resolve(__dirname, 'dist');
+        if (!existsSync(distDir)) return;
+        const files = walkFiles(distDir)
+          .map((f) => '/' + relative(distDir, f).replace(/\\/g, '/'))
+          .filter(
+            (u) =>
+              u !== '/sw.js' &&
+              u !== '/sw-precache.json' &&
+              !u.startsWith('/admin') &&
+              !u.includes('/assets/admin-')
+          );
+        writeFileSync(resolve(distDir, 'sw-precache.json'), JSON.stringify(files, null, 2));
+
+        const swPath = resolve(distDir, 'sw.js');
+        if (existsSync(swPath)) {
+          const hash = Date.now().toString(36);
+          const src = readFileSync(swPath, 'utf8').replace('__BUILD_HASH__', hash);
+          writeFileSync(swPath, src);
+        }
       },
     },
   ],

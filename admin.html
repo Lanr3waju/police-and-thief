@@ -107,6 +107,12 @@
             <div class="kpi-meta" id="kpi-1v1-meta">0 active • 0 PvP • 0 bot</div>
           </div>
 
+          <div class="kpi-card kpi-downloads">
+            <div class="kpi-label">📲 App Downloads (PWA)</div>
+            <div class="kpi-value accent-emerald" id="kpi-downloads">0</div>
+            <div class="kpi-meta" id="kpi-downloads-meta">0 Android • 0 iOS • 0 launches</div>
+          </div>
+
           <div class="kpi-card">
             <div class="kpi-label">Total Players</div>
             <div class="kpi-value" id="kpi-total-players">0</div>
@@ -148,6 +154,9 @@
           </button>
           <button type="button" class="tab-btn" data-tab="sessions">
             Live &amp; Online Sessions <span class="tab-count" id="tab-count-sessions">0</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="downloads">
+            📲 App Downloads <span class="tab-count" id="tab-count-downloads">0</span>
           </button>
           <button type="button" class="tab-btn" data-tab="overview">
             Charts &amp; Breakdown
@@ -414,6 +423,41 @@
                 </thead>
                 <tbody id="sessions-tbody">
                   <tr><td colspan="11" class="empty-cell">No sessions recorded yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3B: PWA APP DOWNLOADS -->
+        <section id="tab-downloads" class="tab-panel hidden">
+          <div class="panel-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">📲 Offline PWA App Downloads &amp; Installs</h2>
+                <p class="card-sub">Tracks Android Chrome installs, iPhone Add-to-Home-Screen installs, Desktop PWAs &amp; standalone offline launches</p>
+              </div>
+              <div class="queue-summary-pills" id="downloads-platform-summary">
+                <span class="badge badge-thief">🤖 0 Android</span>
+                <span class="badge badge-police">🍎 0 iOS</span>
+                <span class="badge badge-guest">💻 0 Desktop</span>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Player / Device</th>
+                    <th>Platform</th>
+                    <th>OS / Browser</th>
+                    <th>Install Source</th>
+                    <th>App Launches</th>
+                    <th>Downloaded At</th>
+                    <th>Last App Open</th>
+                  </tr>
+                </thead>
+                <tbody id="downloads-tbody">
+                  <tr><td colspan="7" class="empty-cell">No PWA downloads recorded yet — installs will stream in here as players download the app.</td></tr>
                 </tbody>
               </table>
             </div>

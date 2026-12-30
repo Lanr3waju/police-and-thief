@@ -10,6 +10,7 @@ import {
   ToneMappingEffect,
   ToneMappingMode,
   BrightnessContrastEffect,
+  HueSaturationEffect,
 } from 'postprocessing';
 import {
   createThiefCharacter,
@@ -40,6 +41,11 @@ import {
   createVehiclePickup,
   createBatonPickup,
   createThrownBaton,
+  createMagnetPickup,
+  createSneakersPickup,
+  createMultiplierPickup,
+  createLetterPickup,
+  createStreetShieldAura,
   createShortcutGate,
   createLagosBuilding,
   createPalmTree,
@@ -183,11 +189,33 @@ export class LagosRunnerGame {
     this.policeCycle = 0;
     this.policeShoutTimer = 8;
 
-    // Active Vehicle / Suya Perk
+    // Active Vehicle / Suya Perk + Subway Surfers Utility Power-Ups & Double-Tap Street Shield!
     this.activePerk = null;
     this.perkTimer = 0;
     this.perkDuration = 1;
     this.uberShield = false;
+    this.magnetTimer = 0;
+    this.magnetDur = 1;
+    this.sneakersTimer = 0;
+    this.sneakersDur = 1;
+    this.mult2xTimer = 0;
+    this.mult2xDur = 1;
+    this.streetShieldTimer = 0;
+    this.streetShieldDur = 1;
+    this.shieldAuraMesh = null;
+
+    // Subway Surfers Run Telemetry (Missions, Score Multiplier, Daily City Letter Hunt & Input Buffering!)
+    this.effectiveScore = 0;
+    this.runJumps = 0;
+    this.runSlides = 0;
+    this.runRamps = 0;
+    this.runPowerups = 0;
+    this.runNearMisses = 0;
+    this.countedRampObs = new Set();
+    this.nextLetterDist = 175;
+    this.swipeBuffer = null;
+    this._slowFrameAccum = 0;
+    this._dprDowngraded = false;
 
     // Random Events, Weather & NEPA Blackout
     this.eventTimer = 8.5;
@@ -268,7 +296,8 @@ export class LagosRunnerGame {
       stencil: false,
     });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.25));
+    // Crisp 4K-ready Retina DPI (up to 3.0) with automatic budget-phone FPS fallback!
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3.0));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.NoToneMapping;
@@ -276,11 +305,11 @@ export class LagosRunnerGame {
     // REAL Image-Based HDR Reflections (RoomEnvironment PMREM) for glossy GLE, chrome, gold, puddles & clearcoat!
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.85;
+    this.scene.environmentIntensity = 0.96;
     pmrem.dispose();
 
-    // Third-Party HD 3D Post-Processing Pipeline (pmndrs/postprocessing):
-    // HDR HalfFloat + MSAA + SMAA HIGH + Mipmap Bloom + ACES Filmic ToneMapping + HD Contrast!
+    // 4K Vibrant HD Post-Processing Pipeline (pmndrs/postprocessing):
+    // HDR HalfFloat + MSAA + SMAA HIGH + Mipmap Bloom + ACES Filmic + Toybox Vibrance & Crisp Contrast!
     const isSmallMobile = window.innerWidth < 640;
     this.composer = new EffectComposer(this.renderer, {
       frameBufferType: THREE.HalfFloatType,
@@ -291,22 +320,23 @@ export class LagosRunnerGame {
     const smaaEffect = new SMAAEffect({ preset: SMAAPreset.HIGH });
     const bloomEffect = new BloomEffect({
       mipmapBlur: true,
-      luminanceThreshold: 0.9,
-      intensity: 0.34,
-      radius: 0.55,
+      luminanceThreshold: 0.88,
+      intensity: 0.4,
+      radius: 0.56,
     });
     const toneMappingEffect = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
-    const contrastEffect = new BrightnessContrastEffect({ brightness: 0.015, contrast: 0.075 });
+    const vibranceEffect = new HueSaturationEffect({ hue: 0, saturation: 0.24 });
+    const contrastEffect = new BrightnessContrastEffect({ brightness: 0.028, contrast: 0.11 });
 
     this.composer.addPass(
-      new EffectPass(this.camera, smaaEffect, bloomEffect, toneMappingEffect, contrastEffect)
+      new EffectPass(this.camera, smaaEffect, bloomEffect, toneMappingEffect, vibranceEffect, contrastEffect)
     );
 
-    // Warm Golden-Hour Sunlight + Hemisphere + Rim Light + Police Siren Dynamic Light!
-    this.hemiLight = new THREE.HemisphereLight(0xffe8c2, 0x2f3f36, 0.92);
+    // Crisp Vibrant West African Daylight + Hemisphere + Rim Light + Police Siren Dynamic Light!
+    this.hemiLight = new THREE.HemisphereLight(0xfff4d6, 0x375245, 1.08);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xffe8ba, 1.56);
+    this.sunLight = new THREE.DirectionalLight(0xfff1cc, 1.7);
     this.sunLight.position.set(14, 24, 12);
     this.sunLight.castShadow = true;
     const shadowRes = isSmallMobile ? 1024 : 2048;
@@ -391,17 +421,17 @@ export class LagosRunnerGame {
       const isPolice = this.role === 'police';
       if (this.lobbyRingMat) this.lobbyRingMat.color.setHex(isPolice ? 0x3b82f6 : 0x19e07e);
       if (this.lobbyRimLight) this.lobbyRimLight.color.setHex(isPolice ? 0x38bdf8 : 0x19e07e);
-      if (this.hemiLight) this.hemiLight.intensity = 1.24;
-      if (this.sunLight) this.sunLight.intensity = 1.76;
+      if (this.hemiLight) this.hemiLight.intensity = 1.32;
+      if (this.sunLight) this.sunLight.intensity = 1.88;
       if (this.scene.fog && typeof this.scene.fog.density === 'number') {
-        this.scene.fog.density = 0.0068;
+        this.scene.fog.density = 0.0038;
       }
     } else {
-      if (this.hemiLight) this.hemiLight.intensity = 0.92;
-      if (this.sunLight) this.sunLight.intensity = 1.56;
+      if (this.hemiLight) this.hemiLight.intensity = 1.08;
+      if (this.sunLight) this.sunLight.intensity = 1.7;
       if (this.scene.fog && typeof this.scene.fog.density === 'number') {
         this.scene.fog.density =
-          this.city?.id === 'kano' ? 0.0138 : this.city?.id === 'enugu' ? 0.0112 : 0.0092;
+          this.city?.id === 'kano' ? 0.0096 : this.city?.id === 'enugu' ? 0.0068 : 0.0046;
       }
     }
   }
@@ -498,6 +528,11 @@ export class LagosRunnerGame {
       m.visible = false;
       this.suspectGroup.add(m);
     });
+
+    // Double-Tap Street Shield Forcefield Aura (Hoverboard equivalent!)
+    this.shieldAuraMesh = createStreetShieldAura();
+    this.shieldAuraMesh.visible = false;
+    this.playerGroup.add(this.shieldAuraMesh);
 
     this._mountRoleActors();
   }
@@ -653,10 +688,10 @@ export class LagosRunnerGame {
       this.landmarkMesh = null;
     }
 
-    // Apply city sky dome palette & horizon fog (denser Harmattan haze in Kano!)
+    // Apply city sky dome palette & crisp lighter horizon fog (retains Harmattan haze in Kano!)
     this.sunnyFog = new THREE.Color(this.city.fogColor);
     this.scene.fog.color.copy(this.sunnyFog);
-    this.scene.fog.density = this.city.id === 'kano' ? 0.0138 : this.city.id === 'enugu' ? 0.0112 : 0.0092;
+    this.scene.fog.density = this.city.id === 'kano' ? 0.0096 : this.city.id === 'enugu' ? 0.0068 : 0.0046;
     const skyU = this.skyDome.userData.uniforms;
     skyU.uTopColor.value.setHex(this.city.skyTop);
     skyU.uHorizonColor.value.setHex(this.city.skyHorizon);
@@ -1231,6 +1266,8 @@ export class LagosRunnerGame {
     if (this.lane > 0) {
       this.lane--;
       this.sfx.playSwipe();
+    } else if (this.activeShortcut && !this.activeShortcut.triggered && this.activeShortcut.side === -1) {
+      this.swipeBuffer = { dir: -1, timer: 0.16 };
     }
   }
 
@@ -1262,7 +1299,29 @@ export class LagosRunnerGame {
     if (this.lane < 2) {
       this.lane++;
       this.sfx.playSwipe();
+    } else if (this.activeShortcut && !this.activeShortcut.triggered && this.activeShortcut.side === 1) {
+      this.swipeBuffer = { dir: 1, timer: 0.16 };
     }
+  }
+
+  /**
+   * SUBWAY SURFERS HOVERBOARD EQUIVALENT: Double-Tap Street Shield (Solo mode only!)
+   * Consumes 1 Street Shield from inventory to grant a glowing emerald-gold aura that absorbs 1 fatal crash!
+   */
+  activateStreetShield() {
+    if (this.state !== 'PLAYING' || this.is1v1()) return { ok: false };
+    if (this.streetShieldTimer > 0) return { ok: false, reason: 'already_active' };
+    if (!this.store || !this.store.consumeStreetShield()) {
+      return { ok: false, reason: 'empty' };
+    }
+    const dur = this.store.getPowerupDuration('shield');
+    this.streetShieldDur = dur;
+    this.streetShieldTimer = dur;
+    if (this.shieldAuraMesh) this.shieldAuraMesh.visible = true;
+    this.sfx.playShieldActivate();
+    this._spawnCrashScatter(new THREE.Vector3(this.playerX, this.playerY + 1.1, 0), 0x19e07e, 18);
+    this.ui.updateShieldHUD?.(this.store.data.streetShields, this.streetShieldTimer, this.streetShieldDur);
+    return { ok: true, remaining: this.store.data.streetShields };
   }
 
   jump() {
@@ -1271,7 +1330,7 @@ export class LagosRunnerGame {
     if (this.isGrounded || this.coyoteTimer > 0) {
       this._doJump();
     } else {
-      this.jumpBuffer = 0.18;
+      this.jumpBuffer = 0.2;
     }
   }
 
@@ -1280,10 +1339,11 @@ export class LagosRunnerGame {
     if (this.activePerk === 'gle' || this.activePerk === 'uber' || this.activePerk === 'private_jet') return;
     const speedScale = Math.pow(Math.max(1, this.currentSpeed / 17.5), 0.72);
     if (!this.isGrounded) {
-      this.playerVy = -32 * speedScale;
+      this.playerVy = -34 * speedScale;
     }
     this.isSliding = true;
     this.slideTimer = Math.max(0.36, 0.62 * (20 / Math.max(20, this.currentSpeed)));
+    this.runSlides++;
     this.sfx.playSlide();
   }
 
@@ -1294,8 +1354,11 @@ export class LagosRunnerGame {
     this.coyoteTimer = 0;
     const speedScale = Math.pow(Math.max(1, this.currentSpeed / 17.5), 0.72);
     const jumpBonus = Math.sqrt(this.bonuses?.jumpMult || 1);
-    this.playerVy = 15.0 * speedScale * jumpBonus;
+    // Super Sneakers Power-Up boosts vertical vault cleanly onto 2.52m Danfo & Container roofs!
+    const sneakersBoost = this.sneakersTimer > 0 ? 1.36 : 1.0;
+    this.playerVy = 15.0 * speedScale * jumpBonus * sneakersBoost;
     this.jumpBuffer = 0;
+    this.runJumps++;
     this.sfx.playJump();
   }
 
@@ -1395,6 +1458,22 @@ export class LagosRunnerGame {
     this.previewVehicleMode = false;
     this.vehicleMeshes.gle.rotation.y = 0;
     this._endPerk();
+    this.magnetTimer = 0;
+    this.sneakersTimer = 0;
+    this.mult2xTimer = 0;
+    this.streetShieldTimer = 0;
+    if (this.shieldAuraMesh) this.shieldAuraMesh.visible = false;
+    this.effectiveScore = 0;
+    this.runJumps = 0;
+    this.runSlides = 0;
+    this.runRamps = 0;
+    this.runPowerups = 0;
+    this.runNearMisses = 0;
+    this.countedRampObs.clear();
+    this.nextLetterDist = 175;
+    this.swipeBuffer = null;
+    this.ui.updateUtilityPowerupsHUD?.({ magnet: 0, sneakers: 0, mult2x: 0 });
+    this.ui.updateShieldHUD?.(this.store?.data?.streetShields || 0, 0, 1);
     this.eventTimer = 8.5;
     this.activeEvent = null;
     this.activeEventTimer = 0;
@@ -1756,6 +1835,13 @@ export class LagosRunnerGame {
       const rHaz = this._rand();
       const fairType = rHaz < 0.42 ? 'barrier' : rHaz < 0.78 ? 'overhead' : 'gutter';
       this._spawnObstacle(fairType, safeLane, spawnZ);
+      // SUBWAY SURFERS COIN GUIDE ARC: Golden coin parabola over jumpable hazards teaches jump timing visually!
+      if (fairType === 'barrier' || fairType === 'gutter') {
+        this._spawnJumpCoinArc(safeLane, spawnZ, 5, 2.45);
+      } else {
+        // Low ground guide coins right under slideable overhead canopies!
+        this._spawnCoinLine(safeLane, spawnZ + 2.2, 3, false, 0.62);
+      }
       thisWaveNeededJump = true;
     } else {
       // Strictly identical PRNG consumption for both Police & Thief in 1v1!
@@ -1765,21 +1851,45 @@ export class LagosRunnerGame {
       const vehCap = is1v1 ? 0.068 : isCop ? 0.15 : 0.115;
       const vehThreshold = is1v1 ? baseVehRate : Math.min(vehCap, baseVehRate * (this.bonuses?.vehicleRateMult || 1));
       const foodChance = (is1v1 ? 0.065 : isCop ? 0.08 : 0.06) * heatPerkScale;
-      const batonChance = is1v1 || isCop ? 0.13 : 0;
-      if (roll < vehThreshold) {
-        const v = ['private_jet', 'gle', 'uber', 'okada'][Math.floor(this._rand() * 4)];
-        this._spawnPickup(v, safeLane, spawnZ);
-      } else if (roll < vehThreshold + foodChance) {
-        this._spawnPickup('suya', safeLane, spawnZ);
-      } else if (roll < vehThreshold + foodChance + batonChance) {
-        // Roadside Baton pickup for Police ONLY (in 1v1 Thief gets a single deterministic Naira coin with 0 extra PRNG calls!)
-        if (this.role === 'police') {
-          this._spawnPickup('baton', safeLane, spawnZ);
-        } else {
-          this._spawnSingleCoin(safeLane, spawnZ, 1.08, false);
+      const powerupChance = 0.095 * heatPerkScale; // Subway Surfers Magnet / Super Sneakers / 2× Multiplier!
+      const batonChance = is1v1 || isCop ? 0.12 : 0;
+
+      // Solo Daily City Letter Hunt spawn every ~210m until today's city word is complete!
+      let spawnedLetter = false;
+      if (!is1v1 && this.store && this.distance >= this.nextLetterDist) {
+        const dl = this.store.getDailyLetterState(this.city.id);
+        const alreadyOnTrack = this.pickups.some((p) => p.type === 'letter');
+        if (!dl.claimed && dl.collectedCount < dl.word.length && !alreadyOnTrack) {
+          this._spawnPickup('letter', safeLane, spawnZ, { letterChar: dl.word[dl.collectedCount] });
+          this.nextLetterDist = this.distance + 210;
+          spawnedLetter = true;
         }
-      } else if (roll < 0.56) {
-        this._spawnCoinLine(safeLane, spawnZ, 2 + Math.floor(this._rand() * 3), heat >= 4);
+      }
+
+      if (!spawnedLetter) {
+        if (roll < vehThreshold) {
+          const v = ['private_jet', 'gle', 'uber', 'okada'][Math.floor(this._rand() * 4)];
+          this._spawnPickup(v, safeLane, spawnZ);
+        } else if (roll < vehThreshold + foodChance) {
+          this._spawnPickup('suya', safeLane, spawnZ);
+        } else if (roll < vehThreshold + foodChance + powerupChance) {
+          const pType = ['magnet', 'sneakers', 'multiplier'][Math.floor(this._rand() * 3)];
+          this._spawnPickup(pType, safeLane, spawnZ);
+        } else if (roll < vehThreshold + foodChance + powerupChance + batonChance) {
+          // Roadside Baton pickup for Police ONLY (in 1v1 Thief gets a single deterministic Naira coin with 0 extra PRNG calls!)
+          if (this.role === 'police') {
+            this._spawnPickup('baton', safeLane, spawnZ);
+          } else {
+            this._spawnSingleCoin(safeLane, spawnZ, 1.08, false);
+          }
+        } else if (roll < 0.68) {
+          // Diagonal Coin Weave Ribbon when safe lane shifts, or crisp straight coin line!
+          if (safeLane !== this.lastSafeLane && this._rand() < 0.55) {
+            this._spawnDiagonalCoinRibbon(this.lastSafeLane, safeLane, spawnZ + 4.4);
+          } else {
+            this._spawnCoinLine(safeLane, spawnZ, 3 + Math.floor(this._rand() * 3), heat >= 4);
+          }
+        }
       }
     }
 
@@ -1958,18 +2068,69 @@ export class LagosRunnerGame {
     }
   }
 
-  _spawnPickup(type, lane, z) {
-    const mesh =
-      type === 'suya'
-        ? createSuyaPickup()
-        : type === 'baton'
-        ? createBatonPickup()
-        : createVehiclePickup(type);
-    const y = type === 'suya' ? 1.18 : 0.1;
+  /**
+   * SUBWAY SURFERS COIN ARC: Smooth parabola guiding the player's eye right over a jumpable hazard!
+   */
+  _spawnJumpCoinArc(lane, centerZ, count = 5, peakY = 2.45) {
+    const span = 7.6;
+    for (let i = 0; i < count; i++) {
+      const t = i / (count - 1); // 0..1
+      const z = centerZ + span * 0.5 - t * span;
+      const arc = Math.sin(t * Math.PI);
+      const y = 1.05 + arc * (peakY - 1.05);
+      const isNote = i === Math.floor(count / 2);
+      this._spawnSingleCoin(lane, z, y, isNote);
+    }
+  }
+
+  /**
+   * SUBWAY SURFERS DIAGONAL WEAVE RIBBON: Leads smoothly from previous lane into new safeLane!
+   */
+  _spawnDiagonalCoinRibbon(fromLane, toLane, startZ) {
+    const count = 4;
+    for (let i = 0; i < count; i++) {
+      const t = i / (count - 1);
+      const x = THREE.MathUtils.lerp(LANE_X[fromLane], LANE_X[toLane], t);
+      const z = startZ - i * 2.1;
+      const isNote = i === count - 1;
+      const mesh = createNairaCoin(isNote);
+      mesh.position.set(x, 1.08, z);
+      this.scene.add(mesh);
+      this.pickups.push({
+        type: isNote ? 'note' : 'coin',
+        mesh,
+        z,
+        x,
+        y: 1.08,
+        collected: false,
+      });
+    }
+  }
+
+  _spawnPickup(type, lane, z, extra = null) {
+    let mesh;
+    let y = 0.1;
+    if (type === 'suya') {
+      mesh = createSuyaPickup();
+      y = 1.18;
+    } else if (type === 'baton') {
+      mesh = createBatonPickup();
+    } else if (type === 'magnet') {
+      mesh = createMagnetPickup();
+    } else if (type === 'sneakers') {
+      mesh = createSneakersPickup();
+    } else if (type === 'multiplier') {
+      mesh = createMultiplierPickup();
+    } else if (type === 'letter') {
+      mesh = createLetterPickup(extra?.letterChar || 'A');
+    } else {
+      mesh = createVehiclePickup(type);
+    }
     mesh.position.set(LANE_X[lane], y, z);
     this.scene.add(mesh);
     this.pickups.push({
       type,
+      letterChar: extra?.letterChar || null,
       mesh,
       z,
       x: LANE_X[lane],
@@ -2346,6 +2507,25 @@ export class LagosRunnerGame {
       this._spawnCrashScatter(obs.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), 0x38bdf8, 18);
       obs.mesh.visible = false;
       this._endPerk();
+      return;
+    }
+
+    // SUBWAY SURFERS STREET SHIELD (Solo Double-Tap Forcefield): Shatters on impact & blasts road clear!
+    if (!this.is1v1() && this.streetShieldTimer > 0) {
+      this.streetShieldTimer = 0;
+      if (this.shieldAuraMesh) this.shieldAuraMesh.visible = false;
+      this.invincibleTimer = 1.75;
+      this.sfx.playShieldShatter();
+      this._triggerShake(0.36, 0.42);
+      this._spawnCrashScatter(new THREE.Vector3(this.playerX, this.playerY + 1.1, 0), 0x19e07e, 30);
+      this._spawnCrashScatter(obs.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xffd13b, 18);
+      this.obstacles.forEach((o) => {
+        if (o.z > -38) {
+          o.hit = true;
+          o.mesh.visible = false;
+        }
+      });
+      this.ui.updateShieldHUD?.(this.store?.data?.streetShields || 0, 0, 1);
       return;
     }
 
@@ -3158,6 +3338,20 @@ export class LagosRunnerGame {
     }
 
     const finalDist = Math.floor(this.distance);
+    let missionResult = null;
+    if (this.store) {
+      missionResult = this.store.recordRunMissions({
+        jumps: this.runJumps,
+        slides: this.runSlides,
+        ramps: this.runRamps,
+        powerups: this.runPowerups,
+        nearMisses: this.runNearMisses,
+        nairaRun: this.naira,
+        distanceRun: finalDist,
+        distanceTotal: finalDist,
+      });
+    }
+
     let isNewRecord = false;
     if (finalDist > this.bestDist) {
       this.bestDist = finalDist;
@@ -3173,6 +3367,10 @@ export class LagosRunnerGame {
     this.ui.showGameOver({
       distance: finalDist,
       naira: this.naira,
+      score: Math.floor(this.effectiveScore),
+      scoreMultiplier: this.store?.data?.scoreMultiplier || 1,
+      nearMisses: this.runNearMisses,
+      missionResult,
       bestDist: this.bestDist,
       perksUsed: this.perksUsed,
       heatLevel: this.heatLevel,
@@ -3408,6 +3606,73 @@ export class LagosRunnerGame {
     this.runDuration += dt;
     const dz = this.currentSpeed * dt;
     this.distance += dz * 0.62;
+    const baseMult = this.is1v1() ? 1 : this.store?.data?.scoreMultiplier || 1;
+    const activeScoreMult = baseMult * (this.mult2xTimer > 0 ? 2 : 1);
+    this.effectiveScore += dz * 0.62 * 10 * activeScoreMult;
+
+    // Tick Subway Surfers Utility Power-Up timers & Street Shield Aura animation!
+    let utilChanged = false;
+    if (this.magnetTimer > 0) {
+      this.magnetTimer = Math.max(0, this.magnetTimer - dt);
+      utilChanged = true;
+    }
+    if (this.sneakersTimer > 0) {
+      this.sneakersTimer = Math.max(0, this.sneakersTimer - dt);
+      utilChanged = true;
+    }
+    if (this.mult2xTimer > 0) {
+      this.mult2xTimer = Math.max(0, this.mult2xTimer - dt);
+      utilChanged = true;
+    }
+    if (utilChanged) {
+      this.ui.updateUtilityPowerupsHUD?.({
+        magnet: this.magnetTimer > 0 ? this.magnetTimer / this.magnetDur : 0,
+        sneakers: this.sneakersTimer > 0 ? this.sneakersTimer / this.sneakersDur : 0,
+        mult2x: this.mult2xTimer > 0 ? this.mult2xTimer / this.mult2xDur : 0,
+        magnetSec: Math.ceil(this.magnetTimer),
+        sneakersSec: Math.ceil(this.sneakersTimer),
+        mult2xSec: Math.ceil(this.mult2xTimer),
+      });
+    }
+    if (this.streetShieldTimer > 0) {
+      this.streetShieldTimer = Math.max(0, this.streetShieldTimer - dt);
+      if (this.shieldAuraMesh) {
+        this.shieldAuraMesh.visible = true;
+        if (this.shieldAuraMesh.userData.ring1) {
+          this.shieldAuraMesh.userData.ring1.rotation.z += dt * 4.2;
+        }
+        if (this.shieldAuraMesh.userData.ring2) {
+          this.shieldAuraMesh.userData.ring2.rotation.y -= dt * 5.0;
+          this.shieldAuraMesh.userData.ring2.rotation.x += dt * 2.1;
+        }
+        if (this.shieldAuraMesh.userData.dome) {
+          const blink = this.streetShieldTimer < 3.0 ? (Math.floor(this.elapsed * 12) % 2 === 0 ? 0.28 : 0.06) : 0.18;
+          this.shieldAuraMesh.userData.dome.material.opacity = blink;
+        }
+      }
+      this.ui.updateShieldHUD?.(this.store?.data?.streetShields || 0, this.streetShieldTimer, this.streetShieldDur);
+      if (this.streetShieldTimer <= 0 && this.shieldAuraMesh) {
+        this.shieldAuraMesh.visible = false;
+      }
+    }
+
+    // Consume buffered shortcut swipe if now inside approach window!
+    if (this.swipeBuffer) {
+      this.swipeBuffer.timer -= dt;
+      if (
+        this.activeShortcut &&
+        !this.activeShortcut.triggered &&
+        this.activeShortcut.side === this.swipeBuffer.dir &&
+        ((this.swipeBuffer.dir === -1 && this.lane === 0) || (this.swipeBuffer.dir === 1 && this.lane === 2)) &&
+        this.activeShortcut.z > -16 - Math.max(0, (this.currentSpeed - 24) * 0.35) &&
+        this.activeShortcut.z < 4
+      ) {
+        this._triggerShortcut(this.activeShortcut);
+        this.swipeBuffer = null;
+      } else if (this.swipeBuffer.timer <= 0) {
+        this.swipeBuffer = null;
+      }
+    }
 
     // Adaptive Audio Milestone celebration every 250m!
     if (this.distance >= this.nextAudioMilestone) {
@@ -3542,7 +3807,13 @@ export class LagosRunnerGame {
           if (this.playerVy <= 4.0 && this.playerY <= rampY + 0.85) {
             supportY = Math.max(supportY, rampY);
             this.onRamp = true;
-            if (progress >= 0.45) this.rampGraceTimer = 0.24;
+            if (progress >= 0.45) {
+              this.rampGraceTimer = 0.24;
+              if (!this.countedRampObs.has(o.obstacleIndex)) {
+                this.countedRampObs.add(o.obstacleIndex);
+                this.runRamps++;
+              }
+            }
           }
         } else if (o.kind !== 'ramp' && o.z >= -o.halfZ - 0.35 && o.z <= o.halfZ + 0.55) {
           // Standing, transitioning from ramp, or landing cleanly on top of a Danfo / Micra / Bus / Patrol Van roof!
@@ -3863,9 +4134,9 @@ export class LagosRunnerGame {
     }
     this.lightningFlash = Math.max(0, this.lightningFlash - dt * 3.2);
 
-    const targetSun = this.isBlackout ? 0.22 : this.isRaining ? 0.68 : 1.48;
+    const targetSun = this.isBlackout ? 0.24 : this.isRaining ? 0.78 : 1.7;
     this.sunLight.intensity = THREE.MathUtils.lerp(this.sunLight.intensity, targetSun, dt * 2.5) + this.lightningFlash * 3.5;
-    this.hemiLight.intensity = THREE.MathUtils.lerp(this.hemiLight.intensity, this.isBlackout ? 0.3 : 0.88, dt * 2.5);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(this.hemiLight.intensity, this.isBlackout ? 0.34 : 1.08, dt * 2.5);
     this.playerGlowLight.intensity = THREE.MathUtils.lerp(this.playerGlowLight.intensity, this.isBlackout ? 4.2 : 0.0, dt * 3.0);
     this.playerGlowLight.position.set(this.playerX, 1.7, -1.6);
     setBuildingEmissiveIntensity(this.isBlackout ? 1.4 : 0.25);
@@ -3938,6 +4209,21 @@ export class LagosRunnerGame {
           const dirWord = this.activeJunction.turnSide < 0 ? 'LEFT' : 'RIGHT';
           this._trigger1v1Crash(`Missed the ${dirWord} turn at the Police Barricade!`, this.obstacleIndex);
           return;
+        } else if (!is1v1 && this.streetShieldTimer > 0) {
+          // Double-tap Street Shield shatters cleanly through the barricade!
+          this.streetShieldTimer = 0;
+          if (this.shieldAuraMesh) this.shieldAuraMesh.visible = false;
+          this.invincibleTimer = 1.75;
+          this.sfx.playShieldShatter();
+          this._triggerShake(0.36, 0.42);
+          this._spawnCrashScatter(new THREE.Vector3(this.playerX, 1.2, 0), 0x19e07e, 28);
+          this.scene.remove(this.activeJunction.mesh);
+          this.activeJunction = null;
+          this.ui.updateShieldHUD?.(this.store?.data?.streetShields || 0, 0, 1);
+          if (this.role === 'police' && this.suspectGroup) {
+            this.suspectGroup.visible = true;
+            this.suspectGroup.rotation.set(0, 0, 0);
+          }
         } else if (this._tryExtraLifeRevive()) {
           this.scene.remove(this.activeJunction.mesh);
           this.activeJunction = null;
@@ -4005,13 +4291,17 @@ export class LagosRunnerGame {
         }
       }
 
-      // NEAR-MISS OBSTACLE DETECTOR -> Sharp stereo-panned high-velocity Doppler whoosh!
+      // NEAR-MISS OBSTACLE DETECTOR -> Sharp Doppler whoosh + Subway-style +₦25 Near-Miss Bonus!
       if (!o.hit && !o.nearMissed && o.kind !== 'ramp' && !isFlying && o.z > 0.45 && o.z < 3.2) {
         const dx = Math.abs(o.mesh.position.x - this.playerX);
         if (dx < o.halfX + 1.55 && this.playerY < o.height - 0.2) {
           o.nearMissed = true;
           const pan = o.mesh.position.x > this.playerX ? 0.65 : -0.65;
           this.sfx.playNearMiss(pan);
+          const nmBonus = Math.round(25 * (this.bonuses?.nairaMult || 1) * (this.mult2xTimer > 0 ? 2 : 1));
+          this.naira += nmBonus;
+          this.runNearMisses++;
+          this.ui.showNearMiss?.(nmBonus, this.runNearMisses);
         }
       }
 
@@ -4029,7 +4319,16 @@ export class LagosRunnerGame {
       p.mesh.position.z = p.z;
       p.mesh.rotation.y += dt * 3.4;
 
-      // AI Thief steals road perks in Solo Police mode only (NEVER steals Police Batons!)
+      // SUBWAY SURFERS NAIRA MAGNET: Vacuums coins & notes across ALL 3 lanes straight to the runner!
+      if (this.magnetTimer > 0 && !p.collected && (p.type === 'coin' || p.type === 'note') && p.z > -26 && p.z < 2.2) {
+        const pull = Math.min(1, dt * 13.5);
+        p.x = THREE.MathUtils.lerp(p.x, this.playerX, pull);
+        p.y = THREE.MathUtils.lerp(p.y ?? 1.1, this.playerY + 1.05, pull);
+        p.z = THREE.MathUtils.lerp(p.z, 0, pull * 0.85);
+        p.mesh.position.set(p.x, p.y, p.z);
+      }
+
+      // AI Thief steals road vehicle/food perks in Solo Police mode only (NEVER steals Batons, Letters or Utility Power-Ups!)
       if (
         !is1v1 &&
         this.role === 'police' &&
@@ -4037,6 +4336,10 @@ export class LagosRunnerGame {
         p.type !== 'coin' &&
         p.type !== 'note' &&
         p.type !== 'baton' &&
+        p.type !== 'letter' &&
+        p.type !== 'magnet' &&
+        p.type !== 'sneakers' &&
+        p.type !== 'multiplier' &&
         Math.abs(p.z - suspectZPos) < 1.65 &&
         Math.abs(p.x - this.suspectX) < 1.38 &&
         Math.abs((p.y ?? 1.1) - (this.suspectY + 1.0)) < 2.2
@@ -4049,19 +4352,55 @@ export class LagosRunnerGame {
       }
 
       const dy = Math.abs((p.y ?? 1.1) - (this.playerY + 1.0));
-      const pickupRadiusX = 1.25 + (this.bonuses?.magnetBonus || 0);
-      if (!p.collected && Math.abs(p.z) < 1.35 + (this.bonuses?.magnetBonus || 0) * 0.5 && Math.abs(p.x - this.playerX) < pickupRadiusX && dy < 1.65) {
+      const magnetExtra = this.magnetTimer > 0 && (p.type === 'coin' || p.type === 'note') ? 1.1 : 0;
+      const pickupRadiusX = 1.25 + (this.bonuses?.magnetBonus || 0) + magnetExtra;
+      if (!p.collected && Math.abs(p.z) < 1.35 + (this.bonuses?.magnetBonus || 0) * 0.5 + magnetExtra * 0.6 && Math.abs(p.x - this.playerX) < pickupRadiusX && dy < 1.75) {
         p.collected = true;
         this.scene.remove(p.mesh);
         this.pickups.splice(i, 1);
 
         if (p.type === 'coin' || p.type === 'note') {
           const baseVal = p.type === 'note' ? 100 : 25;
-          const val = Math.round(baseVal * (this.bonuses?.nairaMult || 1));
+          const mult2x = this.mult2xTimer > 0 ? 2 : 1;
+          const val = Math.round(baseVal * (this.bonuses?.nairaMult || 1) * mult2x);
           this.naira += val;
           this.coinCombo++;
           this.coinComboTimer = 1.2;
           this.sfx.playCoin(this.coinCombo);
+        } else if (p.type === 'magnet' || p.type === 'sneakers' || p.type === 'multiplier') {
+          this.runPowerups++;
+          const dur = this.is1v1() ? 8.5 : this.store?.getPowerupDuration(p.type) || 9.0;
+          if (p.type === 'magnet') {
+            this.magnetDur = dur;
+            this.magnetTimer = dur;
+            this._spawnCrashScatter(new THREE.Vector3(this.playerX, this.playerY + 1.1, 0), 0x06b6d4, 16);
+          } else if (p.type === 'sneakers') {
+            this.sneakersDur = dur;
+            this.sneakersTimer = dur;
+            this._spawnCrashScatter(new THREE.Vector3(this.playerX, this.playerY + 0.5, 0), 0x22c55e, 16);
+          } else {
+            this.mult2xDur = dur;
+            this.mult2xTimer = dur;
+            this._spawnCrashScatter(new THREE.Vector3(this.playerX, this.playerY + 1.2, 0), 0xfacc15, 16);
+          }
+          this.sfx.playPowerupPickup(p.type);
+          this.ui.updateUtilityPowerupsHUD?.({
+            magnet: this.magnetTimer > 0 ? this.magnetTimer / this.magnetDur : 0,
+            sneakers: this.sneakersTimer > 0 ? this.sneakersTimer / this.sneakersDur : 0,
+            mult2x: this.mult2xTimer > 0 ? this.mult2xTimer / this.mult2xDur : 0,
+            magnetSec: Math.ceil(this.magnetTimer),
+            sneakersSec: Math.ceil(this.sneakersTimer),
+            mult2xSec: Math.ceil(this.mult2xTimer),
+          });
+        } else if (p.type === 'letter') {
+          if (this.store) {
+            const res = this.store.collectNextDailyLetter(this.city.id);
+            if (res.ok) {
+              this.sfx.playLetterPickup(res.completed);
+              this._spawnMoneyBurst(new THREE.Vector3(this.playerX, this.playerY + 1.4, 0), res.completed ? 36 : 14);
+              this.ui.onDailyLetterCollected?.(res);
+            }
+          }
         } else if (p.type === 'baton') {
           if (this.batonAmmo < this.batonMaxAmmo) {
             this.batonAmmo++;
@@ -4072,6 +4411,7 @@ export class LagosRunnerGame {
           this.sfx.playCoin(8);
           this.ui.updateBatonHUD?.(this.batonAmmo, this.batonCooldown, true);
         } else {
+          this.runPowerups++;
           this._activatePerk(p.type);
         }
         continue;
@@ -4107,7 +4447,7 @@ export class LagosRunnerGame {
       -9.5
     );
 
-    this.ui.updateStats(Math.floor(this.distance), this.naira);
+    this.ui.updateStats(Math.floor(this.distance), this.naira, Math.floor(this.effectiveScore), activeScoreMult);
   }
 
   _animateThief(dt, rate, isAISuspect = false) {
@@ -4295,8 +4635,23 @@ export class LagosRunnerGame {
 
   _animate() {
     requestAnimationFrame(() => this._animate());
-    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const rawDt = this.clock.getDelta();
+    const dt = Math.min(rawDt, 0.05);
     this.elapsed += dt;
+
+    // Automatic dynamic-FPS safeguard: steps down ultra-high DPR cleanly if a budget phone dips under ~32 FPS for 3s!
+    if (this.state === 'PLAYING' && !this._dprDowngraded && this.renderer.getPixelRatio() > 1.55) {
+      if (rawDt > 0.032) {
+        this._slowFrameAccum += rawDt;
+        if (this._slowFrameAccum >= 3.0) {
+          this._dprDowngraded = true;
+          this.renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
+          this.composer.setSize(window.innerWidth, window.innerHeight);
+        }
+      } else {
+        this._slowFrameAccum = Math.max(0, this._slowFrameAccum - rawDt * 0.5);
+      }
+    }
 
     if (this.state === 'IDLE') {
       const t = this.elapsed * 2;

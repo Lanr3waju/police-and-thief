@@ -3463,3 +3463,472 @@ body,
     padding: 16px 18px;
   }
 }
+
+/* ==================== OFFLINE PWA, MISSIONS, POWER-UPS & SHIELD HUD ==================== */
+.lobby-pwa-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  pointer-events: auto;
+}
+
+.offline-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #422006;
+  border: 1.5px solid #f59e0b;
+  color: #fde68a;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.pwa-install-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: #0d2b1d;
+  border: 1.5px solid #19e07e;
+  color: #e8fbf1;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.pwa-install-chip:hover {
+  background: #14402b;
+  transform: translateY(-1px);
+}
+
+.hero-stat-btn {
+  cursor: pointer;
+  pointer-events: auto;
+  color: inherit;
+  border: 1px solid rgba(25, 224, 126, 0.42);
+}
+
+.hero-mult-tag strong {
+  color: #fde047;
+}
+
+.lobby-nav-5 {
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+
+.lobby-nav-5 .dock-btn {
+  padding: 7px 3px;
+  font-size: 10px;
+}
+
+.dock-btn-emerald {
+  border-color: rgba(25, 224, 126, 0.42);
+  color: #86efac;
+}
+
+/* HUD Multiplier Pill, Active Power-Up Timers, Daily Letters & Near-Miss Pop (zero blur!) */
+.mult-pill {
+  background: rgba(15, 28, 22, 0.9);
+  border-color: rgba(250, 204, 21, 0.6);
+  padding: 5px 10px;
+}
+
+.mult-pill .stat-value {
+  color: #fde047;
+  font-size: 15px;
+}
+
+.mult-pill.boost-2x {
+  background: #713f12;
+  border-color: #fde047;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.55);
+}
+
+.utility-powerups-hud {
+  position: fixed;
+  top: max(108px, calc(env(safe-area-inset-top) + 98px));
+  left: max(12px, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  pointer-events: none;
+  z-index: 13;
+}
+
+.util-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(9, 18, 14, 0.9);
+  border: 1.5px solid #38bdf8;
+  border-radius: 10px;
+  padding: 4px 9px;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.util-chip.sneakers { border-color: #22c55e; color: #bbf7d0; }
+.util-chip.mult2x { border-color: #facc15; color: #fef08a; }
+.util-chip.magnet { border-color: #06b6d4; color: #cffafe; }
+
+.daily-letter-hud {
+  position: fixed;
+  top: max(108px, calc(env(safe-area-inset-top) + 98px));
+  right: max(12px, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(9, 18, 14, 0.88);
+  border: 1px solid rgba(25, 224, 126, 0.48);
+  border-radius: 10px;
+  padding: 4px 6px;
+  pointer-events: none;
+  z-index: 13;
+}
+
+@media (max-width: 440px) {
+  .hud-left {
+    gap: 5px;
+  }
+  .stat-pill {
+    padding: 4px 8px;
+  }
+  .stat-value {
+    font-size: 15px;
+  }
+  .mult-pill {
+    padding: 4px 7px;
+  }
+  .mult-pill .stat-value {
+    font-size: 13px;
+  }
+}
+
+.dl-tile {
+  width: 19px;
+  height: 21px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.dl-tile.got {
+  background: #10b981;
+  color: #041b11;
+  border-color: #fde047;
+}
+
+.nearmiss-pop {
+  position: fixed;
+  top: 26%;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 14;
+  background: #0d2b1d;
+  border: 1.5px solid #fde047;
+  color: #fef08a;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 13px;
+  font-weight: 900;
+  padding: 4px 12px;
+  border-radius: 999px;
+  letter-spacing: 0.06em;
+  animation: nearMissPop 0.72s ease-out forwards;
+}
+
+@keyframes nearMissPop {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.85); }
+  20% { opacity: 1; transform: translate(-50%, 0) scale(1.06); }
+  100% { opacity: 0; transform: translate(-50%, -20px) scale(0.96); }
+}
+
+/* Thumb-Friendly Double-Tap Street Shield Button (Bottom-Left Edge, Solo Only!) */
+.shield-action-btn {
+  position: fixed;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: max(92px, calc(env(safe-area-inset-bottom) + 84px));
+  z-index: 22;
+  pointer-events: auto;
+  width: 68px;
+  height: 68px;
+  border-radius: 20px;
+  background: #065f46;
+  border: 2.5px solid #19e07e;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(6, 95, 70, 0.55);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.shield-action-btn.active-shield {
+  background: #047857;
+  border-color: #fde047;
+  box-shadow: 0 0 18px rgba(25, 224, 126, 0.75);
+}
+
+.shield-action-btn.empty {
+  background: #14221b;
+  border-color: #334155;
+  color: #94a3b8;
+  opacity: 0.65;
+  box-shadow: none;
+}
+
+.shield-btn-icon { font-size: 22px; line-height: 1; }
+.shield-btn-label { font-family: 'Chakra Petch', sans-serif; font-size: 9.5px; font-weight: 800; letter-spacing: 0.05em; }
+
+.shield-count-badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 23px;
+  height: 23px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #f5c527;
+  color: #161103;
+  border: 2px solid #0b1611;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 11.5px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Missions Modal & Power-Ups Shop Styles */
+.mult-banner-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #10271d;
+  border: 1.5px solid #f5c527;
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.mult-banner-lbl {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fde047;
+}
+
+.mult-banner-sub {
+  font-size: 12px;
+  color: #cbd5e1;
+  margin-top: 2px;
+}
+
+.mult-banner-num {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 30px;
+  font-weight: 900;
+  color: #19e07e;
+  flex-shrink: 0;
+}
+
+.missions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mission-row {
+  background: #112219;
+  border: 1px solid #244736;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.mission-row.done {
+  border-color: #19e07e;
+  background: #103223;
+}
+
+.mission-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.mission-prog-txt {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 12px;
+  color: #fde047;
+  white-space: nowrap;
+}
+
+.daily-word-card {
+  background: #10241b;
+  border: 1px solid #244736;
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.daily-word-tiles {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.daily-word-tiles .dl-tile {
+  width: 34px;
+  height: 36px;
+  font-size: 16px;
+  border-radius: 8px;
+}
+
+.daily-word-meta {
+  font-size: 12px;
+  color: #a7f3d0;
+  text-align: center;
+}
+
+.go-mission-banner {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #0f3021;
+  border: 1.5px solid #19e07e;
+  color: #d1fae5;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+}
+
+/* PWA Download Modal */
+.pwa-card {
+  max-width: min(410px, 92vw);
+  border-color: #19e07e;
+}
+
+.pwa-hero-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #10241b;
+  border: 1px solid #244736;
+  border-radius: 14px;
+  padding: 12px;
+  margin-bottom: 12px;
+  text-align: left;
+}
+
+.pwa-app-icon {
+  border-radius: 14px;
+  border: 2px solid #f5c527;
+  flex-shrink: 0;
+}
+
+.pwa-hero-copy strong {
+  display: block;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 14.5px;
+  color: #ffffff;
+}
+
+.pwa-hero-copy p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #cbd5e1;
+  line-height: 1.4;
+}
+
+.pwa-perks-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  font-size: 12.5px;
+  color: #e2e8f0;
+}
+
+.pwa-ios-guide {
+  background: #0d1c2e;
+  border: 1px solid #38bdf8;
+  border-radius: 12px;
+  padding: 10px 12px;
+  text-align: left;
+  margin-bottom: 10px;
+}
+
+.pwa-ios-title {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  color: #7dd3fc;
+  letter-spacing: 0.06em;
+  margin-bottom: 6px;
+}
+
+.pwa-ios-guide ol {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  color: #e2e8f0;
+  line-height: 1.5;
+}
+
+.powerup-lvl-pips {
+  display: inline-flex;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.powerup-pip {
+  width: 14px;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.powerup-pip.filled {
+  background: #19e07e;
+}

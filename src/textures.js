@@ -7,87 +7,85 @@ import * as THREE from 'three';
  * coal-slate highland tarmac (Enugu), and Ashanti royal boulevard (Kumasi)!
  */
 export function createAsphaltTextures(cityConfig = null) {
-  const w = 512;
-  const h = 512;
+  const w = 1024;
+  const h = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
+  ctx.scale(2, 2); // Crisp 4K-ready 1024x1024 procedural detail on existing 512 coordinate system!
+  const vw = 512;
+  const vh = 512;
 
   const style = cityConfig?.roadStyle || 'coastal_wet';
-  const baseColor = cityConfig?.roadBase || '#1e242c';
-  const shoulderColor = cityConfig?.roadShoulder || '#f6b900';
+  const baseColor = cityConfig?.roadBase || '#1f2630';
+  const shoulderColor = cityConfig?.roadShoulder || '#ffcb05';
   const edgeTint = cityConfig?.roadEdgeTint || 'rgba(0,0,0,0)';
 
   ctx.fillStyle = baseColor;
-  ctx.fillRect(0, 0, w, h);
+  ctx.fillRect(0, 0, vw, vh);
 
-  // Subtle tire-wear tracks in the 3 lanes
-  const laneCenters = [w * 0.21, w * 0.5, w * 0.79];
+  // Crisp subtle tire-wear tracks in the 3 lanes
+  const laneCenters = [vw * 0.21, vw * 0.5, vw * 0.79];
   laneCenters.forEach((cx) => {
     const grad = ctx.createLinearGradient(cx - 56, 0, cx + 56, 0);
     grad.addColorStop(0, 'rgba(0,0,0,0)');
-    grad.addColorStop(0.28, style === 'kano_dusty_earth' ? 'rgba(56,42,30,0.45)' : 'rgba(8,10,14,0.34)');
-    grad.addColorStop(0.5, style === 'kano_dusty_earth' ? 'rgba(130,104,76,0.22)' : 'rgba(42,46,54,0.12)');
-    grad.addColorStop(0.72, style === 'kano_dusty_earth' ? 'rgba(56,42,30,0.45)' : 'rgba(8,10,14,0.34)');
+    grad.addColorStop(0.28, style === 'kano_dusty_earth' || style === 'tamale_savannah' ? 'rgba(66,46,28,0.42)' : 'rgba(10,14,22,0.30)');
+    grad.addColorStop(0.5, style === 'kano_dusty_earth' || style === 'tamale_savannah' ? 'rgba(148,116,80,0.22)' : 'rgba(56,66,82,0.14)');
+    grad.addColorStop(0.72, style === 'kano_dusty_earth' || style === 'tamale_savannah' ? 'rgba(66,46,28,0.42)' : 'rgba(10,14,22,0.30)');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = grad;
-    ctx.fillRect(cx - 56, 0, 112, h);
+    ctx.fillRect(cx - 56, 0, 112, vh);
   });
 
-  // City-specific surface texture details!
-  if (style === 'kano_dusty_earth') {
-    // Compact dusty Sahelian Harmattan earth & worn dark-clay streaks (dusty, NOT bright yellow beach sand!)
-    for (let i = 0; i < 20000; i++) {
-      const x = Math.random() * w;
-      const y = Math.random() * h;
-      const r = 74 + Math.floor(Math.random() * 44);
-      const g = 58 + Math.floor(Math.random() * 34);
-      const b = 44 + Math.floor(Math.random() * 24);
+  // City-specific vibrant surface texture details!
+  if (style === 'kano_dusty_earth' || style === 'tamale_savannah') {
+    for (let i = 0; i < 18000; i++) {
+      const x = Math.random() * vw;
+      const y = Math.random() * vh;
+      const r = (style === 'tamale_savannah' ? 96 : 74) + Math.floor(Math.random() * 44);
+      const g = (style === 'tamale_savannah' ? 68 : 58) + Math.floor(Math.random() * 34);
+      const b = (style === 'tamale_savannah' ? 42 : 44) + Math.floor(Math.random() * 24);
       ctx.fillStyle = `rgb(${r},${g},${b})`;
-      ctx.fillRect(x, y, 2, 2);
+      ctx.fillRect(x, y, 1.5, 1.5);
     }
-    // Windblown dry Harmattan dust drifts sweeping diagonally across the road
-    for (let i = 0; i < 14; i++) {
-      const y0 = Math.random() * h;
-      const dGrad = ctx.createLinearGradient(0, y0, w, y0 + 28);
-      dGrad.addColorStop(0, 'rgba(168, 134, 94, 0.28)');
-      dGrad.addColorStop(0.5, 'rgba(146, 112, 76, 0.14)');
-      dGrad.addColorStop(1, 'rgba(168, 134, 94, 0.25)');
+    for (let i = 0; i < 12; i++) {
+      const y0 = Math.random() * vh;
+      const dGrad = ctx.createLinearGradient(0, y0, vw, y0 + 26);
+      dGrad.addColorStop(0, 'rgba(196, 150, 96, 0.25)');
+      dGrad.addColorStop(0.5, 'rgba(168, 126, 78, 0.12)');
+      dGrad.addColorStop(1, 'rgba(196, 150, 96, 0.22)');
       ctx.fillStyle = dGrad;
-      ctx.fillRect(0, y0, w, 14 + Math.random() * 22);
+      ctx.fillRect(0, y0, vw, 14 + Math.random() * 20);
     }
   } else if (style === 'benin_red_earth' || style === 'terracotta_worn') {
-    // Warm asphalt with rich Benin red-laterite / Ibadan brown clay dust clinging along shoulders & cracks!
-    for (let i = 0; i < 18000; i++) {
-      const x = Math.random() * w;
-      const y = Math.random() * h;
-      const isEdge = x < 92 || x > w - 92;
+    for (let i = 0; i < 16000; i++) {
+      const x = Math.random() * vw;
+      const y = Math.random() * vh;
+      const isEdge = x < 92 || x > vw - 92;
       if (isEdge && Math.random() < 0.65) {
-        ctx.fillStyle = style === 'benin_red_earth' ? 'rgba(155, 52, 32, 0.55)' : 'rgba(130, 74, 42, 0.45)';
+        ctx.fillStyle = style === 'benin_red_earth' ? 'rgba(175, 56, 34, 0.56)' : 'rgba(148, 82, 44, 0.46)';
       } else {
-        const v = 32 + Math.floor(Math.random() * 38);
+        const v = 36 + Math.floor(Math.random() * 36);
         ctx.fillStyle = `rgb(${v + 10},${v + 2},${v - 2})`;
       }
-      ctx.fillRect(x, y, 2, 2);
+      ctx.fillRect(x, y, 1.5, 1.5);
     }
-  } else if (style === 'federal_boulevard') {
-    // Ultra-clean freshly paved Abuja obsidian highway!
+  } else if (style === 'federal_boulevard' || style === 'tema_port') {
     for (let i = 0; i < 14000; i++) {
-      const x = Math.random() * w;
-      const y = Math.random() * h;
-      const v = 18 + Math.floor(Math.random() * 24);
-      ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-      ctx.fillRect(x, y, 2, 2);
+      const x = Math.random() * vw;
+      const y = Math.random() * vh;
+      const v = 24 + Math.floor(Math.random() * 24);
+      ctx.fillStyle = `rgb(${v},${v + 4},${v + 10})`;
+      ctx.fillRect(x, y, 1.5, 1.5);
     }
   } else {
-    // Crisp stone aggregate speckles
-    for (let i = 0; i < 18000; i++) {
-      const x = Math.random() * w;
-      const y = Math.random() * h;
-      const v = 22 + Math.floor(Math.random() * 44);
-      ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-      ctx.fillRect(x, y, 2, 2);
+    for (let i = 0; i < 16000; i++) {
+      const x = Math.random() * vw;
+      const y = Math.random() * vh;
+      const v = 28 + Math.floor(Math.random() * 40);
+      ctx.fillStyle = `rgb(${v},${v + 3},${v + 8})`;
+      ctx.fillRect(x, y, 1.5, 1.5);
     }
   }
 
@@ -96,24 +94,30 @@ export function createAsphaltTextures(cityConfig = null) {
   leftEdge.addColorStop(0, edgeTint);
   leftEdge.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = leftEdge;
-  ctx.fillRect(0, 0, 74, h);
+  ctx.fillRect(0, 0, 74, vh);
 
-  const rightEdge = ctx.createLinearGradient(w, 0, w - 74, 0);
+  const rightEdge = ctx.createLinearGradient(vw, 0, vw - 74, 0);
   rightEdge.addColorStop(0, edgeTint);
   rightEdge.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = rightEdge;
-  ctx.fillRect(w - 74, 0, 74, h);
+  ctx.fillRect(vw - 74, 0, 74, vh);
 
-  // Subtle wet sky-tinted sheen patches painted onto coastal / creek roads
-  if (style === 'creek_slick' || style === 'coastal_wet' || style === 'accra_atlantic') {
+  // Subtle wet sky-tinted sheen patches painted onto coastal / harbour roads
+  if (
+    style === 'creek_slick' ||
+    style === 'coastal_wet' ||
+    style === 'accra_atlantic' ||
+    style === 'cape_coast_turquoise' ||
+    style === 'takoradi_harbour'
+  ) {
     const patchCount = style === 'creek_slick' ? 6 : 3;
     for (let i = 0; i < patchCount; i++) {
-      const px = 65 + Math.random() * (w - 130);
-      const py = Math.random() * h;
+      const px = 65 + Math.random() * (vw - 130);
+      const py = Math.random() * vh;
       const rx = 28 + Math.random() * 42;
       const ry = 42 + Math.random() * 68;
       const pGrad = ctx.createRadialGradient(px, py, 4, px, py, Math.max(rx, ry));
-      pGrad.addColorStop(0, 'rgba(56, 189, 248, 0.26)');
+      pGrad.addColorStop(0, style === 'cape_coast_turquoise' ? 'rgba(34, 211, 238, 0.34)' : 'rgba(56, 189, 248, 0.28)');
       pGrad.addColorStop(0.6, 'rgba(14, 116, 144, 0.16)');
       pGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = pGrad;
@@ -123,17 +127,17 @@ export function createAsphaltTextures(cityConfig = null) {
     }
   }
 
-  // Crisp city-colored shoulder lines
+  // Crisp bright city-colored shoulder lines
   ctx.fillStyle = shoulderColor;
-  ctx.fillRect(10, 0, 10, h);
-  ctx.fillRect(w - 20, 0, 10, h);
+  ctx.fillRect(8, 0, 12, vh);
+  ctx.fillRect(vw - 20, 0, 12, vh);
 
-  // Crisp reflective lane dividers (slightly dust-softened in Kano!)
-  ctx.fillStyle = style === 'kano_dusty_earth' ? 'rgba(245, 232, 204, 0.72)' : 'rgba(248, 246, 236, 0.95)';
-  const divX = [w * 0.36, w * 0.64];
-  for (let y = 16; y < h; y += 128) {
+  // Razor-sharp bright reflective lane dividers
+  ctx.fillStyle = style === 'kano_dusty_earth' ? 'rgba(255, 244, 214, 0.86)' : '#ffffff';
+  const divX = [vw * 0.36, vw * 0.64];
+  for (let y = 16; y < vh; y += 128) {
     divX.forEach((x) => {
-      ctx.fillRect(x - 5, y, 10, 72);
+      ctx.fillRect(x - 5.5, y, 11, 74);
     });
   }
 
@@ -144,17 +148,17 @@ export function createAsphaltTextures(cityConfig = null) {
   map.anisotropy = 16;
   map.colorSpace = THREE.SRGBColorSpace;
 
-  // Matching grayscale bump texture for tactile road grit
+  // Matching higher-res grayscale bump texture for tactile HD road grit
   const bCanvas = document.createElement('canvas');
-  bCanvas.width = 256;
-  bCanvas.height = 256;
+  bCanvas.width = 512;
+  bCanvas.height = 512;
   const bCtx = bCanvas.getContext('2d');
   bCtx.fillStyle = '#808080';
-  bCtx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 9500; i++) {
+  bCtx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 16000; i++) {
     const g = 70 + Math.floor(Math.random() * 118);
     bCtx.fillStyle = `rgb(${g},${g},${g})`;
-    bCtx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+    bCtx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
   }
   const bumpMap = new THREE.CanvasTexture(bCanvas);
   bumpMap.wrapS = THREE.RepeatWrapping;
@@ -247,14 +251,16 @@ const WALL_COLORS = ['#f0d6b0', '#e5b88f', '#c7e0c6', '#f7dc88', '#e0a088', '#d2
 
 export function createBuildingFacadeTextures(seed = 0, cityConfig = null) {
   const diffCanvas = document.createElement('canvas');
-  diffCanvas.width = 512;
-  diffCanvas.height = 512;
+  diffCanvas.width = 1024;
+  diffCanvas.height = 1024;
   const ctx = diffCanvas.getContext('2d');
+  ctx.scale(2, 2); // Razor-sharp 4K-ready 1024x1024 storefront & window graphics!
 
   const emCanvas = document.createElement('canvas');
-  emCanvas.width = 512;
-  emCanvas.height = 512;
+  emCanvas.width = 1024;
+  emCanvas.height = 1024;
   const eCtx = emCanvas.getContext('2d');
+  eCtx.scale(2, 2);
   eCtx.fillStyle = '#000000';
   eCtx.fillRect(0, 0, 512, 512);
 
@@ -374,10 +380,11 @@ export function createBuildingFacadeTextures(seed = 0, cityConfig = null) {
 
   const map = new THREE.CanvasTexture(diffCanvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
+  map.anisotropy = 16;
 
   const emissiveMap = new THREE.CanvasTexture(emCanvas);
   emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  emissiveMap.anisotropy = 8;
 
   return { map, emissiveMap };
 }

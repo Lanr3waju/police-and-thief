@@ -1,0 +1,26 @@
+{
+  "name": "Police & Thief — West Africa Run",
+  "short_name": "Police & Thief",
+  "description": "High-speed 3D West African endless runner. Play Solo offline across 13 Nigeria & Ghana cities with zero data, or race 1v1 Live!",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1611",
+  "theme_color": "#0b1611",
+  "categories": ["games", "action"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

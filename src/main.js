@@ -13,7 +13,10 @@ import {
   CASUALTY_MILESTONES,
   EXTRA_LIFE_PRICE,
   CUSTOM_PLATE_PRICE,
+  STREET_SHIELD_PRICE,
+  POWERUP_UPGRADE_SPECS,
 } from './store.js';
+import { PWAManager } from './pwa.js';
 import {
   MultiplayerClient,
   QUICK_CALLOUTS,
@@ -89,6 +92,9 @@ function updateWalletUI() {
   if (aVal) aVal.textContent = String(arrests);
   if (aWrap) aWrap.classList.toggle('hidden', !showArrests);
   if (aSep) aSep.classList.toggle('hidden', !showArrests);
+
+  const multVal = el('start-mult-val');
+  if (multVal) multVal.textContent = `×${store.data.scoreMultiplier || 1}`;
 }
 
 function updateRoleAndCharacterUI() {
@@ -399,6 +405,8 @@ const ui = {
     el('leaderboard-modal').classList.add('hidden');
     el('shop-modal').classList.add('hidden');
     el('casualties-modal').classList.add('hidden');
+    el('missions-modal')?.classList.add('hidden');
+    el('pwa-install-modal')?.classList.add('hidden');
     el('cities-modal')?.classList.add('hidden');
     el('queue-modal')?.classList.add('hidden');
     el('match-result-modal')?.classList.add('hidden');
@@ -420,6 +428,9 @@ const ui = {
 
     this.setHeat(1);
     this.updateLivesHUD(is1v1 ? 0 : store.data.extraLives);
+    this.updateShieldHUD(is1v1 ? -1 : store.data.streetShields || 0, 0, 1);
+    this.updateUtilityPowerupsHUD({ magnet: 0, sneakers: 0, mult2x: 0 });
+    this.renderDailyLetterHUD(is1v1);
     const activeRole = is1v1 ? opts.matchInfo?.myRole || 'thief' : store.getRole();
     this.updateArrestsHUD(0, !is1v1 && activeRole === 'police');
     this.updateBatonHUD(activeRole === 'police' ? 1 : -1, 0, false);
@@ -561,9 +572,89 @@ const ui = {
     });
   },
 
-  updateStats(distance, naira) {
+  updateStats(distance, naira, _score = 0, activeMult = 1) {
     el('hud-distance').textContent = `${distance}m`;
     el('hud-naira').textContent = naira.toLocaleString();
+    const mVal = el('hud-mult-val');
+    const mPill = el('hud-mult-pill');
+    if (mVal) mVal.textContent = `×${activeMult || store.data.scoreMultiplier || 1}`;
+    if (mPill) mPill.classList.toggle('boost-2x', (activeMult || 1) > (store.data.scoreMultiplier || 1));
+  },
+
+  updateUtilityPowerupsHUD({ magnet = 0, sneakers = 0, mult2x = 0, magnetSec = 0, sneakersSec = 0, mult2xSec = 0 } = {}) {
+    const wrap = el('utility-powerups-hud');
+    if (!wrap) return;
+    const chips = [];
+    if (magnet > 0) chips.push(`<div class="util-chip magnet">🧲 ${magnetSec}s</div>`);
+    if (sneakers > 0) chips.push(`<div class="util-chip sneakers">👟 ${sneakersSec}s</div>`);
+    if (mult2x > 0) chips.push(`<div class="util-chip mult2x">⚡ 2× · ${mult2xSec}s</div>`);
+    wrap.innerHTML = chips.join('');
+    wrap.classList.toggle('hidden', chips.length === 0);
+  },
+
+  updateShieldHUD(count, activeSec = 0, _dur = 1) {
+    const btn = el('btn-use-shield');
+    const badge = el('shield-count-badge');
+    const lbl = el('shield-btn-label');
+    if (!btn) return;
+    if (count < 0) {
+      btn.classList.add('hidden');
+      return;
+    }
+    btn.classList.remove('hidden');
+    const active = activeSec > 0.05;
+    if (badge) badge.textContent = String(Math.max(0, count));
+    if (lbl) lbl.textContent = active ? `${Math.ceil(activeSec)}s` : 'SHIELD';
+    btn.classList.toggle('active-shield', active);
+    btn.classList.toggle('empty', !active && count <= 0);
+  },
+
+  renderDailyLetterHUD(is1v1 = false) {
+    const box = el('daily-letter-hud');
+    if (!box) return;
+    if (is1v1) {
+      box.classList.add('hidden');
+      return;
+    }
+    const dl = store.getDailyLetterState(selectedCityId);
+    if (dl.claimed) {
+      box.classList.add('hidden');
+      return;
+    }
+    box.innerHTML = dl.word
+      .split('')
+      .map((ch, idx) => `<span class="dl-tile ${idx < dl.collectedCount ? 'got' : ''}">${ch}</span>`)
+      .join('');
+    box.classList.remove('hidden');
+  },
+
+  onDailyLetterCollected(res) {
+    this.renderDailyLetterHUD(false);
+    updateWalletUI();
+    const pop = el('nearmiss-pop');
+    if (pop && res?.ok) {
+      pop.textContent = res.completed
+        ? `🎉 ${res.word} COMPLETE! +₦${res.reward.toLocaleString()} + 🛡️!`
+        : `✨ LETTER "${res.letter}" (${res.collectedCount}/${res.word.length})`;
+      pop.classList.remove('hidden');
+      pop.style.animation = 'none';
+      void pop.offsetWidth;
+      pop.style.animation = '';
+      clearTimeout(window.__nmTimer);
+      window.__nmTimer = setTimeout(() => pop.classList.add('hidden'), res.completed ? 2200 : 1200);
+    }
+  },
+
+  showNearMiss(bonus = 25, count = 1) {
+    const pop = el('nearmiss-pop');
+    if (!pop) return;
+    pop.textContent = `⚡ CLOSE CALL +₦${bonus}${count >= 3 ? ` (×${count})` : ''}`;
+    pop.classList.remove('hidden');
+    pop.style.animation = 'none';
+    void pop.offsetWidth;
+    pop.style.animation = '';
+    clearTimeout(window.__nmTimer);
+    window.__nmTimer = setTimeout(() => pop.classList.add('hidden'), 750);
   },
 
   setHeat(level) {
@@ -619,10 +710,13 @@ const ui = {
     el('round-intermission-overlay')?.classList.add('hidden');
     el('baton-warning-pill')?.classList.add('hidden');
     el('btn-throw-baton')?.classList.add('hidden');
+    el('btn-use-shield')?.classList.add('hidden');
+    el('utility-powerups-hud')?.classList.add('hidden');
+    el('daily-letter-hud')?.classList.add('hidden');
     el('intro-cta-box').classList.remove('hidden');
     el('start-screen').classList.remove('hidden');
     updateRoleAndCharacterUI();
-    mp.startLobbyWatch(renderLobbyLiveStatus);
+    if (navigator.onLine) mp.startLobbyWatch(renderLobbyLiveStatus);
   },
 
   setVignette(mode) {
@@ -657,6 +751,8 @@ const ui = {
   async showGameOver({
     distance,
     naira,
+    scoreMultiplier,
+    missionResult,
     bestDist,
     perksUsed,
     heatLevel,
@@ -689,10 +785,24 @@ const ui = {
     el('go-distance').textContent = `${distance}m`;
     el('go-naira').textContent = `₦${naira.toLocaleString()}`;
     el('go-best').textContent = `${bestDist}m`;
-    el('go-rank').textContent = '#...';
+    el('go-rank').textContent = navigator.onLine ? '#...' : 'OFFLINE';
     el('new-record-badge').classList.toggle('hidden', !isNewRecord);
+    const mBanner = el('go-mission-banner');
+    if (mBanner) {
+      if (missionResult?.setCompleted) {
+        mBanner.textContent = `🎯 MISSION SET CLEARED! SCORE MULTIPLIER NOW ×${missionResult.newMultiplier} (+₦${missionResult.reward.toLocaleString()})`;
+        mBanner.classList.remove('hidden');
+      } else if (missionResult?.newlyCompleted?.length) {
+        mBanner.textContent = `✅ MISSION COMPLETE: ${missionResult.newlyCompleted.map((m) => m.label).join(' · ')}`;
+        mBanner.classList.remove('hidden');
+      } else {
+        mBanner.classList.add('hidden');
+      }
+    }
     el('session-sync-box')?.classList.add('hidden');
-    el('go-lb-list').innerHTML = '<div class="lb-loading">Updating global rank...</div>';
+    el('go-lb-list').innerHTML = navigator.onLine
+      ? '<div class="lb-loading">Updating global rank...</div>'
+      : '<div class="lb-loading">📡 Playing Offline — your run is saved locally and will sync automatically when online!</div>';
 
     // Show post-first-game password lock prompt if not yet secured
     const secureBox = el('secure-account-box');
@@ -722,6 +832,12 @@ const ui = {
       device_type: telemetry.clientInfo.deviceType,
       screen_width: telemetry.clientInfo.screenWidth,
     });
+    if (!navigator.onLine) {
+      // Queue best run locally for auto-sync when connection returns!
+      localStorage.setItem('pat_offline_pending_sync', '1');
+      updateWalletUI();
+      return;
+    }
     if (lb.hasProfile()) {
       const owned = store.data.owned || {};
       const itemsOwned =
@@ -1127,6 +1243,10 @@ window.__mpClient = mp;
 mp.startLobbyWatch(renderLobbyLiveStatus);
 
 async function start1v1QueueFlow() {
+  if (!navigator.onLine) {
+    alert('📶 Connect to mobile data or Wi-Fi to play 1v1 Live Multiplayer!\n\nSolo Mode works 100% offline with zero data.');
+    return;
+  }
   if (!lb.hasProfile()) {
     openUsernameModal('register');
     return;
@@ -1244,6 +1364,73 @@ function renderShopModal() {
   game.setGaragePreview(showCar, previewRole);
 
   const container = el('shop-content');
+
+  if (activeShopTab === 'powerups') {
+    const shieldCount = store.data.streetShields || 0;
+    const upgradeRows = POWERUP_UPGRADE_SPECS.map((spec) => {
+      const lvl = store.getPowerupLevel(spec.id);
+      const dur = store.getPowerupDuration(spec.id);
+      const isMax = lvl >= spec.maxLevel;
+      const price = store.getPowerupUpgradePrice(spec.id);
+      const canAfford = store.data.wallet >= price;
+      const pips = Array.from({ length: spec.maxLevel }, (_, i) => `<span class="powerup-pip ${i < lvl ? 'filled' : ''}"></span>`).join('');
+      return `
+        <div class="shop-item-card">
+          <div class="shop-item-left">
+            <div class="shop-item-name">${spec.icon} ${escapeHtml(spec.name)} <span class="shop-tier-num">LV.${lvl}</span></div>
+            <div class="shop-item-desc">${escapeHtml(spec.desc)} · <strong>${dur.toFixed(1)}s</strong></div>
+            <div class="powerup-lvl-pips">${pips}</div>
+          </div>
+          <button type="button" class="shop-buy-btn ${isMax ? 'active' : canAfford ? 'buy' : 'buy locked-price'}" data-upgrade-pu="${spec.id}" ${isMax ? 'disabled' : ''}>
+            ${isMax ? '✓ MAX' : `₦${price.toLocaleString()}`}
+          </button>
+        </div>
+      `;
+    }).join('');
+
+    container.innerHTML = `
+      <div class="shop-item-card equipped">
+        <div class="shop-item-left">
+          <div class="shop-item-name">🛡️ Street Shield (Double-Tap Aura)</div>
+          <div class="shop-item-desc">Double-tap screen (or tap 🛡️) mid-run to absorb 1 fatal crash! Owned: <strong>${shieldCount}</strong></div>
+        </div>
+        <button type="button" id="btn-buy-shield-1" class="shop-buy-btn ${store.data.wallet >= STREET_SHIELD_PRICE ? 'buy' : 'buy locked-price'}">
+          +1 · ₦${STREET_SHIELD_PRICE.toLocaleString()}
+        </button>
+      </div>
+      ${upgradeRows}
+    `;
+
+    el('btn-buy-shield-1')?.addEventListener('click', () => {
+      const res = store.buyStreetShield(1);
+      if (!res.ok) {
+        showShopMessage(res.error, true);
+      } else {
+        game.unlockAudio();
+        game.sfx.playShieldActivate();
+        showShopMessage(`🛡️ Street Shield added! You now carry ${res.shields}.`);
+        renderShopModal();
+        track('street_shield_bought');
+      }
+    });
+
+    container.querySelectorAll('[data-upgrade-pu]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-upgrade-pu');
+        const res = store.upgradePowerup(key);
+        if (!res.ok) {
+          showShopMessage(res.error, true);
+        } else {
+          game.unlockAudio();
+          game.sfx.playPowerupPickup(key);
+          showShopMessage(`⚡ Upgraded to Level ${res.level} (${res.duration.toFixed(1)}s)!`);
+          renderShopModal();
+          track('powerup_upgraded', { powerup: key, level: res.level });
+        }
+      });
+    });
+    return;
+  }
 
   if (activeShopTab === 'extras') {
     const unlocked = store.data.customPlateUnlocked;
@@ -1481,7 +1668,7 @@ function renderCitiesShowcaseModal() {
       return `
         <button type="button" class="city-showcase-card ${isActive ? 'active' : ''}" data-showcase-city="${id}">
           <div class="city-sc-top">
-            <span class="city-sc-name">${c.flag} ${escapeHtml(c.name)} ${isActive ? '✓' : ''}</span>
+            <span class="city-sc-name">${renderFlagHtml(c.country || 'NG', 'flag-sm')} ${escapeHtml(c.name)} ${isActive ? '✓' : ''}</span>
             <span class="city-sc-env">${escapeHtml(c.environmentBadge || c.stateTag)}</span>
           </div>
           <div class="city-sc-meta">${escapeHtml(c.vehicle.name)} • ${escapeHtml(c.foodPerk.name)}</div>
@@ -1598,6 +1785,7 @@ el('username-form').addEventListener('submit', async (e) => {
         localStorage.setItem('pat_best_dist', String(game.bestDist));
         updatePlayerBadge();
         telemetry.syncNow();
+        pwa.tryAutoPromptAfterLogin();
 
         const nextAction = pendingAuthContinuation;
         pendingAuthContinuation = null;
@@ -1631,6 +1819,7 @@ el('username-form').addEventListener('submit', async (e) => {
         el('username-modal').classList.add('hidden');
         updatePlayerBadge();
         telemetry.syncNow();
+        pwa.tryAutoPromptAfterLogin();
         const nextAction = pendingAuthContinuation;
         pendingAuthContinuation = null;
         if (nextAction === 'find_1v1') {
@@ -1681,7 +1870,7 @@ el('secure-form').addEventListener('submit', async (e) => {
 
 // Buttons
 function handlePlayRequest() {
-  if (!lb.hasProfile()) {
+  if (!lb.hasProfile() && navigator.onLine) {
     openUsernameModal('register');
     return;
   }
@@ -1740,8 +1929,8 @@ el('btn-play-rival-now')?.addEventListener('click', () => {
   mp.startBotMatchNow();
 });
 
-// Prevent touch events on Baton Throw, Callouts Bar & Mini Chat from triggering canvas swipes/jumps!
-['btn-throw-baton', 'callouts-bar', 'mini-chat-bar'].forEach((id) => {
+// Prevent touch events on Baton Throw, Shield Button, Callouts Bar & Mini Chat from triggering canvas swipes/jumps!
+['btn-throw-baton', 'btn-use-shield', 'callouts-bar', 'mini-chat-bar'].forEach((id) => {
   const node = el(id);
   if (!node) return;
   ['touchstart', 'touchmove', 'pointerdown'].forEach((evt) => {
@@ -1752,6 +1941,11 @@ el('btn-play-rival-now')?.addEventListener('click', () => {
 el('btn-throw-baton')?.addEventListener('click', (e) => {
   e.stopPropagation();
   game.throwBaton();
+});
+
+el('btn-use-shield')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  game.activateStreetShield();
 });
 
 // Quick Callout Buttons (1.5s cooldown per tap!)
@@ -1860,6 +2054,187 @@ el('btn-close-lb').addEventListener('click', () => el('leaderboard-modal').class
 el('btn-open-casualties').addEventListener('click', openCasualtiesModal);
 el('btn-cas-go').addEventListener('click', openCasualtiesModal);
 el('btn-close-casualties').addEventListener('click', () => el('casualties-modal').classList.add('hidden'));
+
+// ==================== MISSIONS & DAILY LETTER HUNT MODAL ====================
+function renderMissionsModal() {
+  const multEl = el('missions-mult-val');
+  if (multEl) multEl.textContent = `×${store.data.scoreMultiplier || 1}`;
+  const list = el('missions-list');
+  if (list) {
+    const missions = store.data.activeMissions || [];
+    list.innerHTML = missions
+      .map((m) => {
+        const pct = Math.min(100, Math.round(((m.progress || 0) / Math.max(1, m.target)) * 100));
+        return `
+          <div class="mission-row ${m.done ? 'done' : ''}">
+            <div class="mission-top">
+              <span>${m.icon} ${escapeHtml(m.label)}</span>
+              <span class="mission-prog-txt">${m.done ? '✓ DONE' : `${Math.floor(m.progress || 0).toLocaleString()} / ${m.target.toLocaleString()}`}</span>
+            </div>
+            <div class="ms-bar-track" style="margin-top:6px"><div class="ms-bar-fill" style="width:${pct}%"></div></div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+  const dw = el('missions-daily-word');
+  if (dw) {
+    const dl = store.getDailyLetterState(selectedCityId);
+    const tiles = dl.word
+      .split('')
+      .map((ch, idx) => `<span class="dl-tile ${idx < dl.collectedCount ? 'got' : ''}">${ch}</span>`)
+      .join('');
+    dw.innerHTML = `
+      <div class="daily-word-tiles">${tiles}</div>
+      <div class="daily-word-meta">
+        ${
+          dl.claimed
+            ? '🎉 Today’s City Word Completed! Come back tomorrow for a fresh +₦2,500 & 🛡️ reward.'
+            : `Collect glowing 3D letters while running in Solo Mode (${dl.collectedCount}/${dl.word.length}) to unlock ₦2,500 + 1 Free Street Shield!`
+        }
+      </div>
+    `;
+  }
+}
+
+function openMissionsModal() {
+  renderMissionsModal();
+  el('missions-modal')?.classList.remove('hidden');
+}
+
+el('btn-open-missions')?.addEventListener('click', openMissionsModal);
+el('start-best-row')?.addEventListener('click', openMissionsModal);
+el('btn-close-missions')?.addEventListener('click', () => el('missions-modal')?.classList.add('hidden'));
+el('btn-missions-to-powerups')?.addEventListener('click', () => {
+  el('missions-modal')?.classList.add('hidden');
+  openShopModal('powerups');
+});
+
+// ==================== OFFLINE PWA MANAGER & DOWNLOAD PROMPTS ====================
+function updateOfflineUI(isOnline) {
+  el('offline-pill')?.classList.toggle('hidden', isOnline);
+  const duelBtn = el('btn-find-1v1');
+  if (duelBtn) {
+    duelBtn.style.opacity = isOnline ? '' : '0.52';
+    duelBtn.title = isOnline ? 'Find 1v1 Match' : 'Requires data/Wi-Fi — Solo Mode works offline!';
+  }
+  const liveBar = el('lobby-live-bar');
+  if (liveBar && !isOnline) {
+    const oTxt = el('lobby-online-text');
+    const qTxt = el('lobby-queue-text');
+    const pTxt = el('lobby-1v1-pitch');
+    if (oTxt) oTxt.textContent = 'Offline Mode';
+    if (qTxt) qTxt.textContent = 'Solo Ready (Zero Data)';
+    if (pTxt) pTxt.textContent = 'Connect to data/Wi-Fi to join 1v1 Live Multiplayer';
+  } else if (isOnline) {
+    mp.startLobbyWatch(renderLobbyLiveStatus);
+    if (localStorage.getItem('pat_offline_pending_sync') === '1' && lb.hasProfile()) {
+      localStorage.removeItem('pat_offline_pending_sync');
+      lb.syncUnsavedScores(game.bestDist, game.bestNaira, selectedCityId).then(() => updatePlayerBadge());
+    }
+  }
+}
+
+function openPwaInstallModal() {
+  const modal = el('pwa-install-modal');
+  if (!modal) return;
+  const iosGuide = el('pwa-ios-guide');
+  const genGuide = el('pwa-generic-guide');
+  const confirmBtn = el('btn-pwa-confirm-install');
+  const statusEl = el('pwa-install-status');
+  if (statusEl) statusEl.classList.add('hidden');
+
+  if (pwa.deferredPrompt) {
+    iosGuide?.classList.add('hidden');
+    genGuide?.classList.add('hidden');
+    confirmBtn?.classList.remove('hidden');
+  } else if (pwa.isIOS()) {
+    iosGuide?.classList.remove('hidden');
+    genGuide?.classList.add('hidden');
+    confirmBtn?.classList.add('hidden');
+  } else {
+    iosGuide?.classList.add('hidden');
+    genGuide?.classList.remove('hidden');
+    confirmBtn?.classList.add('hidden');
+  }
+  modal.classList.remove('hidden');
+}
+
+function refreshPwaChip({ native = false, ios = false, installed = false } = {}) {
+  const chip = el('btn-pwa-install');
+  if (!chip) return;
+  if (installed) {
+    chip.classList.add('hidden');
+    return;
+  }
+  chip.classList.remove('hidden');
+  const lbl = el('pwa-install-label');
+  if (lbl) {
+    lbl.textContent = native
+      ? 'DOWNLOAD APP · PLAY OFFLINE'
+      : ios
+      ? 'ADD TO HOME SCREEN · OFFLINE'
+      : 'DOWNLOAD APP · PLAY OFFLINE';
+  }
+}
+
+const pwa = new PWAManager({
+  getVisitorId: () => telemetry.visitorId,
+  getProfile: () => lb.profile,
+  getClientInfo: () => telemetry.clientInfo,
+  onNetworkChange: (isOnline) => updateOfflineUI(isOnline),
+  onInstallReady: (state) => {
+    refreshPwaChip(state);
+    if (state.installed) {
+      el('pwa-install-modal')?.classList.add('hidden');
+      track('pwa_installed', {
+        device_type: telemetry.clientInfo.deviceType,
+        os: telemetry.clientInfo.osName,
+      });
+    }
+  },
+});
+
+pwa.tryAutoPromptAfterLogin = function () {
+  if (this.installed || this.wasDismissedRecently()) return;
+  setTimeout(() => {
+    if (game.state === 'IDLE' && !this.installed && el('username-modal')?.classList.contains('hidden')) {
+      openPwaInstallModal();
+    }
+  }, 1400);
+};
+
+refreshPwaChip({ native: Boolean(pwa.deferredPrompt), ios: pwa.isIOS(), installed: pwa.installed });
+updateOfflineUI(navigator.onLine);
+if (lb.hasProfile()) {
+  pwa.tryAutoPromptAfterLogin();
+}
+
+el('btn-pwa-install')?.addEventListener('click', openPwaInstallModal);
+el('btn-close-pwa')?.addEventListener('click', () => {
+  pwa.dismissPrompt();
+  el('pwa-install-modal')?.classList.add('hidden');
+});
+el('btn-pwa-later')?.addEventListener('click', () => {
+  pwa.dismissPrompt();
+  el('pwa-install-modal')?.classList.add('hidden');
+});
+el('btn-pwa-confirm-install')?.addEventListener('click', async () => {
+  const res = await pwa.triggerInstall();
+  const st = el('pwa-install-status');
+  if (res.status === 'accepted') {
+    if (st) {
+      st.textContent = '🎉 Installing Police & Thief! You can now launch offline from your Home Screen!';
+      st.style.color = '#19e07e';
+      st.classList.remove('hidden');
+    }
+    setTimeout(() => el('pwa-install-modal')?.classList.add('hidden'), 1500);
+  } else if (res.status === 'show_ios_guide') {
+    el('pwa-ios-guide')?.classList.remove('hidden');
+  } else if (res.status === 'show_manual_guide') {
+    el('pwa-generic-guide')?.classList.remove('hidden');
+  }
+});
 el('btn-open-chars')?.addEventListener('click', () => {
   openShopModal(store.getRole() === 'police' ? 'policeChars' : 'thiefChars');
 });
@@ -1931,15 +2306,23 @@ window.addEventListener('keydown', (e) => {
       e.preventDefault();
       game.throwBaton();
     }
+  } else if (e.code === 'KeyE') {
+    if (game.state === 'PLAYING' && !game.is1v1()) {
+      e.preventDefault();
+      game.activateStreetShield();
+    }
   } else if (e.code === 'Escape' || e.code === 'KeyP') {
     game.togglePause();
   }
 });
 
-// Responsive Mobile Touch Swipe Controls
+// Responsive Mobile Touch Swipe Controls + Subway Surfers Double-Tap Street Shield!
 let touchStartX = 0;
 let touchStartY = 0;
 let touchHandled = false;
+let lastTapTime = 0;
+let lastTapX = 0;
+let lastTapY = 0;
 const SWIPE_THRESHOLD = 28;
 
 canvas.addEventListener(
@@ -1973,6 +2356,32 @@ canvas.addEventListener(
   },
   { passive: true }
 );
+
+canvas.addEventListener(
+  'touchend',
+  (e) => {
+    if (touchHandled || game.state !== 'PLAYING' || game.is1v1()) return;
+    const now = Date.now();
+    const ct = e.changedTouches?.[0];
+    if (!ct) return;
+    const dist = Math.hypot(ct.clientX - lastTapX, ct.clientY - lastTapY);
+    if (now - lastTapTime < 280 && dist < 42) {
+      lastTapTime = 0;
+      game.activateStreetShield();
+    } else {
+      lastTapTime = now;
+      lastTapX = ct.clientX;
+      lastTapY = ct.clientY;
+    }
+  },
+  { passive: true }
+);
+
+canvas.addEventListener('dblclick', () => {
+  if (game.state === 'PLAYING' && !game.is1v1()) {
+    game.activateStreetShield();
+  }
+});
 
 canvas.addEventListener('click', () => {
   if (game.state === 'IDLE' && el('username-modal').classList.contains('hidden')) {
