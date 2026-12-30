@@ -1,0 +1,14 @@
+# Police & Thief — West Africa Run
+
+> A free, installable 3D West African endless runner web and mobile game set across 13 Nigerian and Ghanaian cities, featuring 100% offline Solo Mode (zero mobile data) and live 1v1 Best-of-3 Police vs Thief multiplayer.
+
+## Play & Guides
+
+- [Play Police & Thief Free](https://police-and-thief.vercel.app/): Launch the live 3D endless runner directly in your browser or install as an offline-playable PWA on Android, iOS, and desktop.
+- [13 Cities, Controls & 1v1 Rules Guide](https://police-and-thief.vercel.app/about): Complete overview of all 7 Nigerian cities (Lagos, Oyo/Ibadan, Abuja, Port Harcourt, Benin City, Kano, Enugu) and 6 Ghanaian cities (Accra, Kumasi, Cape Coast, Takoradi, Tamale, Tema Harbour City), plus controls, power-ups, and offline FAQ.
+- [XML Sitemap](https://police-and-thief.vercel.app/sitemap.xml): Search engine sitemap with cover art and app icon metadata.
+- [Web App Manifest](https://police-and-thief.vercel.app/manifest.webmanifest): Progressive Web App metadata for home-screen installation and offline launch.
+
+## Optional
+
+- [Core Features](https://police-and-thief.vercel.app/about#features): Play as Thief or Police, throw Police Batons, activate Double-Tap Street Shields, upgrade Naira Magnets and Super Sneakers, complete 3-slot Missions up to a 30x score multiplier, hunt daily 3D city letters, and compete on global country-flag leaderboards.

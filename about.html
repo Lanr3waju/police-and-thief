@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>About Police &amp; Thief — 13 Nigeria &amp; Ghana Cities, 1v1 Rules &amp; Offline Guide</title>
+    <meta
+      name="description"
+      content="Explore all 13 Nigerian and Ghanaian cities in Police & Thief — West Africa Run. Learn controls, 1v1 Police vs Thief multiplayer rules, Street Shield, power-ups, and how to download for free offline play."
+    />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="https://police-and-thief.vercel.app/about" />
+    <meta name="theme-color" content="#0b1611" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png" />
+
+    <!-- Open Graph & Twitter -->
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Police & Thief — West Africa Run" />
+    <meta property="og:title" content="Police & Thief — 13 Nigeria & Ghana Cities, 1v1 Rules & Offline Guide" />
+    <meta
+      property="og:description"
+      content="Sprint across Lagos, Abuja, Accra, Tema & 9 more West African cities in 4K 3D. Play Solo offline with zero data or battle live in 1v1 Police vs Thief."
+    />
+    <meta property="og:url" content="https://police-and-thief.vercel.app/about" />
+    <meta property="og:image" content="https://police-and-thief.vercel.app/og-cover.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Police & Thief — West Africa Run | Free 3D Runner Game" />
+    <meta
+      name="twitter:description"
+      content="Free 3D Nigerian & Ghanaian endless runner. Download as an offline PWA or race live 1v1 Police vs Thief."
+    />
+    <meta name="twitter:image" content="https://police-and-thief.vercel.app/og-cover.jpg" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Outfit:wght@400;600;800&display=swap"
+      rel="stylesheet"
+    />
+
+    <style>
+      :root {
+        --bg: #07110c;
+        --card: #0e1e16;
+        --border: #1e3f2f;
+        --green: #19e07e;
+        --gold: #f5c527;
+        --text: #eef7f2;
+        --muted: #a6bfb1;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: radial-gradient(circle at top, #102a1d 0%, var(--bg) 55%);
+        color: var(--text);
+        font-family: 'Outfit', system-ui, sans-serif;
+        line-height: 1.6;
+      }
+      .wrap {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 28px 20px 64px;
+      }
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 24px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        text-decoration: none;
+        color: #fff;
+      }
+      .brand img {
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        border: 2px solid var(--gold);
+      }
+      .brand-title {
+        font-family: 'Chakra Petch', sans-serif;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+      .play-cta {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 22px;
+        border-radius: 14px;
+        background: linear-gradient(135deg, #19e07e, #10b981);
+        color: #04190e;
+        text-decoration: none;
+        font-family: 'Chakra Petch', sans-serif;
+        font-weight: 700;
+        font-size: 15px;
+        letter-spacing: 0.04em;
+        box-shadow: 0 8px 24px rgba(25, 224, 126, 0.35);
+      }
+      .hero {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 22px;
+        overflow: hidden;
+        margin-bottom: 28px;
+      }
+      .hero-cover {
+        width: 100%;
+        display: block;
+        aspect-ratio: 1200 / 630;
+        object-fit: cover;
+      }
+      .hero-body {
+        padding: 24px;
+      }
+      h1, h2, h3 {
+        font-family: 'Chakra Petch', sans-serif;
+        margin-top: 0;
+        color: #fff;
+      }
+      h1 { font-size: clamp(26px, 4.5vw, 38px); margin-bottom: 10px; line-height: 1.15; }
+      h2 { font-size: 22px; margin: 28px 0 12px; color: var(--gold); }
+      p { color: var(--muted); }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 14px;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 16px;
+      }
+      .card h3 { font-size: 16px; margin-bottom: 6px; color: var(--green); }
+      .card p { margin: 0; font-size: 14px; }
+      .city-tag {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 700;
+        color: #fde047;
+        background: rgba(245, 197, 39, 0.14);
+        border: 1px solid rgba(245, 197, 39, 0.35);
+        border-radius: 999px;
+        padding: 2px 9px;
+        margin-bottom: 6px;
+      }
+      .faq-item {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 16px 18px;
+        margin-bottom: 10px;
+      }
+      .faq-item h3 { font-size: 16px; color: #fff; margin-bottom: 6px; }
+      footer {
+        margin-top: 38px;
+        padding-top: 20px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <header class="topbar">
+        <a href="/" class="brand">
+          <img src="/icons/icon-192.png" alt="Police &amp; Thief Game Icon" width="48" height="48" />
+          <span class="brand-title">POLICE &amp; THIEF</span>
+        </a>
+        <a href="/" class="play-cta">▶ PLAY FREE NOW</a>
+      </header>
+
+      <section class="hero">
+        <img
+          src="/og-cover.jpg"
+          alt="Police &amp; Thief — West Africa Run 3D Cartoon Chase in Lagos and Accra"
+          class="hero-cover"
+          width="1200"
+          height="630"
+        />
+        <div class="hero-body">
+          <h1>Police &amp; Thief — West Africa Run</h1>
+          <p>
+            <strong>Police &amp; Thief</strong> is a fast-paced, free 3D endless runner built for mobile and desktop browsers.
+            Click the laptop, grab flying Naira, and outrun the Nigerian patrol across <strong>13 iconic cities in Nigeria and Ghana</strong> — or flip roles, play as Police, and throw your baton to arrest fleeing suspects!
+          </p>
+          <a href="/" class="play-cta">🏃 LAUNCH GAME (SOLO &amp; 1v1)</a>
+        </div>
+      </section>
+
+      <section>
+        <h2>Core Gameplay Features</h2>
+        <div class="grid">
+          <article class="card">
+            <h3>📲 Download &amp; Play Offline (Zero Data)</h3>
+            <p>Install Police &amp; Thief directly to your Android or iPhone home screen as a Progressive Web App. Solo Mode runs 100% offline without mobile data and syncs your high scores once reconnected.</p>
+          </article>
+          <article class="card">
+            <h3>⚔️ Live 1v1 Best-of-3 Multiplayer</h3>
+            <p>Join the unified 1v1 queue to race another online player on an identical deterministic seed. Round 1 assigns random Police/Thief roles, Round 2 swaps roles, and Round 3 breaks ties.</p>
+          </article>
+          <article class="card">
+            <h3>🏏 Policeman Baton Throw Superpower</h3>
+            <p>Playing as Police? Pick up roadside batons and hurl them down the lane. One hit stumbles the thief; a second strike while stumbling locks in an instant arrest.</p>
+          </article>
+          <article class="card">
+            <h3>🛡️ Street Shield &amp; Subway-Class Power-Ups</h3>
+            <p>Double-tap mid-run to trigger your Street Shield forcefield, grab Naira Magnets, leap straight onto Danfo and Container roofs with Super Sneakers, and multiply earnings with 2× boosts.</p>
+          </article>
+          <article class="card">
+            <h3>🎯 Missions (×1 → ×30) &amp; Daily Letter Hunt</h3>
+            <p>Complete rotating 3-mission sets to permanently upgrade your score multiplier up to ×30, and spell each city's daily floating 3D letters for ₦2,500 + free shields.</p>
+          </article>
+          <article class="card">
+            <h3>🏎️ Endless Shop, Custom Plates &amp; 15 Icons</h3>
+            <p>Spend saved Naira on 15 playable West African Runner &amp; Police characters, custom Nigerian license plates, 30+ luxury rides (GLE, Brabus, Urus, Private Jet), outfits, kicks &amp; ice.</p>
+          </article>
+        </div>
+      </section>
+
+      <section>
+        <h2>Explore All 13 Nigerian &amp; Ghanaian Cities</h2>
+        <div class="grid">
+          <article class="card"><span class="city-tag">NIGERIA</span><h3>Lagos</h3><p>Yellow Danfo buses, National Theatre dome, Ikeja &amp; Ojuelegba bus stops, Suya grills &amp; coastal rain.</p></article>
+          <article class="card"><span class="city-tag">NIGERIA</span><h3>Oyo (Ibadan)</h3><p>Iconic brown Micra taxis, Cocoa House skyline, rusty brown roofs &amp; hot Amala joints.</p></article>
+          <article class="card"><span class="city-tag">NIGERIA</span><h3>Abuja (FCT)</h3><p>Zuma Rock &amp; National Mosque gold dome, clean boulevards, green-white cabs &amp; Kilishi.</p></article>
+          <article class="card"><span class="city-tag">NIGERIA</span><h3>Port Harcourt</h3><p>Garden City rain puddles, oil-city skyline flares, sky-blue buses &amp; PH Bole &amp; Fish.</p></article>
+          <article class="card"><span class="city-tag">NIGERIA</span><h3>Benin City (Edo)</h3><p>Royal Benin Bronze monument, red laterite earth, Comrade buses &amp; Edo Banga &amp; Starch.</p></article>
+          <article class="card"><span class="city-tag">NIGERIA</span><h3>Kano</h3><p>Ancient Kofar Nassarawa archway, dusty Harmattan atmosphere, ochre-indigo buses &amp; Masa.</p></article>
+          <article class="card"><span class="city-tag">NIGERIA</span><h3>Enugu (042)</h3><p>Rolling emerald Milliken Hills, coal-slate avenues, highland mist &amp; hot Enugu Okpa.</p></article>
+          <article class="card"><span class="city-tag">GHANA</span><h3>Accra</h3><p>Black Star Independence Arch, Atlantic coast road, red-gold Tro-Tros &amp; spicy Kelewele.</p></article>
+          <article class="card"><span class="city-tag">GHANA</span><h3>Kumasi</h3><p>Royal Ashanti Golden Stool, Kente-trimmed avenues, Kejetia market &amp; Fufu with light soup.</p></article>
+          <article class="card"><span class="city-tag">GHANA</span><h3>Cape Coast</h3><p>Whitewashed Cape Coast Castle ramparts, turquoise Atlantic bay &amp; hot Fante Kenkey.</p></article>
+          <article class="card"><span class="city-tag">GHANA</span><h3>Takoradi (Taadi)</h3><p>Oil-City harbour cranes, festive carnival colors, Market Circle &amp; Kofi Brokeman plantain.</p></article>
+          <article class="card"><span class="city-tag">GHANA</span><h3>Tamale</h3><p>Golden Northern Savannah sunset, Tamale Central Mosque, Yellow-Yellow tricycles &amp; Tuo Zaafi.</p></article>
+          <article class="card"><span class="city-tag">GHANA</span><h3>Tema (Harbour City)</h3><p>Giant STS port cranes, Greenwich Meridian 0° &amp; colorful shipping container rooftop parkour!</p></article>
+        </div>
+      </section>
+
+      <section>
+        <h2>Frequently Asked Questions</h2>
+        <div class="faq-item">
+          <h3>Can I play Police &amp; Thief offline without mobile data?</h3>
+          <p>Yes! Tap "Download App · Play Offline" inside the game (or Add to Home Screen on iPhone Safari) to install the app. All 13 cities, characters, audio, and Solo gameplay run 100% offline with zero data.</p>
+        </div>
+        <div class="faq-item">
+          <h3>How do controls work on phone and PC?</h3>
+          <p>On mobile, swipe Left/Right to switch lanes or turn at T-junctions, swipe Up to jump, swipe Down to slide/slam, and double-tap anywhere to activate your Street Shield. On PC, use Arrow Keys or WASD, Space to jump, F/Shift to throw Police Batons, and E for Street Shield.</p>
+        </div>
+        <div class="faq-item">
+          <h3>Is Police &amp; Thief free to play?</h3>
+          <p>Yes, Police &amp; Thief is completely free to play on Android, iOS, and desktop browsers with no app store download required.</p>
+        </div>
+      </section>
+
+      <footer>
+        <span>© Police &amp; Thief — West Africa Run</span>
+        <a href="/" class="play-cta">▶ BACK TO GAME</a>
+      </footer>
+    </main>
+  </body>
+</html>

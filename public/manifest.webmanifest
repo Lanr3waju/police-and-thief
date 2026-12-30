@@ -1,26 +1,43 @@
 {
+  "id": "/?source=pwa",
   "name": "Police & Thief — West Africa Run",
   "short_name": "Police & Thief",
-  "description": "High-speed 3D West African endless runner. Play Solo offline across 13 Nigeria & Ghana cities with zero data, or race 1v1 Live!",
+  "description": "Free 3D West African endless runner set across 13 Nigerian and Ghanaian cities. Play Solo 100% offline with zero data, or race live in 1v1 Police vs Thief!",
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0b1611",
   "theme_color": "#0b1611",
-  "categories": ["games", "action"],
+  "lang": "en",
+  "categories": ["games", "action", "entertainment"],
   "icons": [
     {
       "src": "/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/og-cover.jpg",
+      "sizes": "1200x630",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Police & Thief — 3D chase across Lagos, Accra, Tema & 13 West African cities"
     }
   ]
 }

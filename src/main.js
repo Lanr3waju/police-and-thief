@@ -2016,6 +2016,44 @@ el('btn-retry').addEventListener('click', () => {
   track('run_started', { city: selectedCityId });
   game.restartImmediate();
 });
+
+async function shareGameChallenge(text, btnEl) {
+  const url = 'https://police-and-thief.vercel.app/';
+  const title = 'Police & Thief — West Africa Run';
+  track('share_clicked', { city: selectedCityId });
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text, url });
+      return;
+    } catch {}
+  }
+  try {
+    await navigator.clipboard.writeText(`${text}\n${url}`);
+    if (btnEl) {
+      const orig = btnEl.textContent;
+      btnEl.textContent = '✅ LINK COPIED — PASTE IN WHATSAPP / X!';
+      setTimeout(() => (btnEl.textContent = orig), 2200);
+    }
+  } catch {
+    window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`, '_blank', 'noopener');
+  }
+}
+
+el('btn-share-go')?.addEventListener('click', () => {
+  const city = getCityConfig(selectedCityId);
+  const dist = el('go-distance')?.textContent || `${Math.floor(game.distance || 0)}m`;
+  const naira = el('go-naira')?.textContent || '₦0';
+  const roleWord = game.role === 'police' ? `patrolled ${city.name}` : `outran the ${city.name} Patrol`;
+  const msg = `🚨 I just ${roleWord} for ${dist} & grabbed ${naira} in Police & Thief! Think you can beat me or face me in 1v1? Free to play (works offline too!):`;
+  shareGameChallenge(msg, el('btn-share-go'));
+});
+
+el('btn-share-1v1')?.addEventListener('click', () => {
+  const stamp = el('mres-stamp')?.textContent || '1v1 MATCH';
+  const score = el('mres-series-score')?.textContent || '';
+  const msg = `⚔️ ${stamp} (${score}) in Police & Thief 1v1 Multiplayer! Jump into the queue and challenge me across Lagos, Accra & 13 West African cities:`;
+  shareGameChallenge(msg, el('btn-share-1v1'));
+});
 el('btn-return-home-go')?.addEventListener('click', () => {
   game.returnToMenu();
   updateRoleAndCharacterUI();

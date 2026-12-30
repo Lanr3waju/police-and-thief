@@ -25,6 +25,8 @@ export default defineConfig({
         server.middlewares.use((req, _res, next) => {
           if (req.url === '/admin' || req.url === '/admin/' || req.url?.startsWith('/admin?')) {
             req.url = '/admin.html';
+          } else if (req.url === '/about' || req.url === '/about/' || req.url?.startsWith('/about?')) {
+            req.url = '/about.html';
           }
           next();
         });
@@ -41,7 +43,12 @@ export default defineConfig({
             (u) =>
               u !== '/sw.js' &&
               u !== '/sw-precache.json' &&
+              u !== '/og-cover.jpg' &&
+              u !== '/robots.txt' &&
+              u !== '/sitemap.xml' &&
+              u !== '/llms.txt' &&
               !u.startsWith('/admin') &&
+              !u.startsWith('/about') &&
               !u.includes('/assets/admin-')
           );
         writeFileSync(resolve(distDir, 'sw-precache.json'), JSON.stringify(files, null, 2));
@@ -60,6 +67,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'index.html'),
+        about: resolve(__dirname, 'about.html'),
         admin: resolve(__dirname, 'admin.html'),
       },
     },

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url>
+    <loc>https://police-and-thief.vercel.app/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://police-and-thief.vercel.app/og-cover.jpg</image:loc>
+      <image:title>Police &amp; Thief — West Africa Run 3D Endless Runner</image:title>
+      <image:caption>Sprint across 13 vibrant Nigerian and Ghanaian cities in 3D, offline or in live 1v1 Police vs Thief multiplayer.</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://police-and-thief.vercel.app/icons/icon-512.png</image:loc>
+      <image:title>Police &amp; Thief App Icon</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://police-and-thief.vercel.app/about</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <image:image>
+      <image:loc>https://police-and-thief.vercel.app/og-cover.jpg</image:loc>
+      <image:title>Police &amp; Thief Cities &amp; Gameplay Guide</image:title>
+    </image:image>
+  </url>
+</urlset>
